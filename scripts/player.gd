@@ -23,9 +23,16 @@ const JUMP_DISTANCE := 343.0
 const AIR_TIME := JUMP_DISTANCE / SPEED
 const JUMP_VELOCITY := -4.0 * JUMP_HEIGHT / AIR_TIME
 const GRAVITY := 8.0 * JUMP_HEIGHT / (AIR_TIME * AIR_TIME)
-## If you hit a block's side this close to its top corner (or, in the ship, its bottom
-## corner), you get bumped past the corner instead of crashing.
+## Hitboxes (like the red and green boxes you can show in other rhythm runners):
+##   Outer box, HALF * 2 = 62 px (a touch smaller than the 64 px drawing): blocks push it
+##   around and spikes kill it. Being 2 px smaller lets it fit through 1-block gaps.
+##   Inner box: only this crashes into blocks. It's CORNER_FORGIVENESS smaller on each
+##   side, so if you run into a block's side within that distance of its top or bottom
+##   edge, you get pushed out (the short way) instead of crashing.
+const HALF := 31.0
 const CORNER_FORGIVENESS := 20.0
+## Gap left between you and the block after a push-out, so you don't scrape it.
+const PUSH_CLEARANCE := 0.5
 
 ## Ship handling (px/s²): how hard it pushes up while you hold, and how hard it sinks
 ## when you let go. Lift is stronger than fall so the ship feels light.
@@ -175,11 +182,11 @@ func _physics_process(delta: float) -> void:
 
 	if mode == MODE_SHIP:
 		# The ship lane's roof and floor: slide along them like a block.
-		if position.y < lane_top + 32.0:
-			position.y = lane_top + 32.0
+		if position.y < lane_top + HALF:
+			position.y = lane_top + HALF
 			velocity.y = maxf(velocity.y, 0.0)
-		elif position.y > lane_bottom - 32.0:
-			position.y = lane_bottom - 32.0
+		elif position.y > lane_bottom - HALF:
+			position.y = lane_bottom - HALF
 			velocity.y = minf(velocity.y, 0.0)
 	if position.y < SKY_LIMIT:
 		die()
@@ -252,24 +259,57 @@ func set_gravity(dir: float) -> void:
 	visual.scale.y = dir
 
 
-## If we just caught a block's corner, pop past it. Returns false if it's a real wall hit.
-## The cube can only be bumped "up" (away from gravity); the ship either way.
+## We ran into the side of a block. If only the outer box clipped it (the inner box is
+## clear), push out above or below it by exactly as much as needed, the shorter way
+## first. Returns false if it's a real crash.
 func _try_corner_save() -> bool:
-	if _corner_hop(-gravity_dir):
-		return true
-	return mode == MODE_SHIP and _corner_hop(gravity_dir)
+	var shifts: Array[float] = []
+	for i in get_slide_collision_count():
+		var hit := get_slide_collision(i)
+		if absf(hit.get_normal().x) < 0.7:
+			continue  # a floor or ceiling, not a wall
+		var r := _shape_rect(hit)
+		if r.size == Vector2.ZERO:
+			continue
+		var up := position.y + HALF - r.position.y  # how far up to clear its top
+		var down := r.end.y - (position.y - HALF)  # how far down to clear its bottom
+		if up <= CORNER_FORGIVENESS:
+			shifts.append(-(up + PUSH_CLEARANCE))
+		if down <= CORNER_FORGIVENESS:
+			shifts.append(down + PUSH_CLEARANCE)
+	shifts.sort_custom(func(a: float, b: float) -> bool: return absf(a) < absf(b))
+	for dy in shifts:
+		if _push_out(dy):
+			return true
+	return false
 
 
-func _corner_hop(dir: float) -> bool:
-	var shift := Vector2(0, dir * CORNER_FORGIVENESS)
-	if test_move(global_transform, shift):
-		return false  # no room to move that way
-	if test_move(global_transform.translated(shift), Vector2(4, 0)):
-		return false  # still blocked after moving: we hit the wall square on
-	global_position += shift + Vector2(4, 0)
-	move_and_collide(Vector2(0, -dir * (CORNER_FORGIVENESS + 2)))  # settle against the block
-	velocity.y = 0.0
+func _push_out(dy: float) -> bool:
+	var t := global_transform
+	if test_move(t, Vector2(0, dy)):
+		return false  # no room that way
+	if test_move(t.translated(Vector2(0, dy)), Vector2(4, 0)):
+		return false  # still blocked after moving (another block is in the way)
+	global_position += Vector2(4, dy)
+	# Pushed the way we were already going (e.g. up while still rising from a jump):
+	# keep going, so the cube doesn't stick to the block. Pushed against our motion
+	# (e.g. down while rising, a bonk): stop.
+	if velocity.y * dy <= 0.0:
+		velocity.y = 0.0
 	return true
+
+
+## The rectangle (world space) of the block shape a collision hit.
+func _shape_rect(hit: KinematicCollision2D) -> Rect2:
+	var body := hit.get_collider() as CollisionObject2D
+	if body == null:
+		return Rect2()
+	var owner_id := body.shape_find_owner(hit.get_collider_shape_index())
+	var node := body.shape_owner_get_owner(owner_id) as CollisionShape2D
+	if node == null or not node.shape is RectangleShape2D:
+		return Rect2()
+	var size: Vector2 = (node.shape as RectangleShape2D).size
+	return Rect2(node.global_position - size / 2.0, size)
 
 
 func die() -> void:

@@ -13,7 +13,7 @@ extends SceneTree
 const Levels := preload("res://scripts/levels.gd")
 const OrbScript := preload("res://scripts/orb.gd")
 const DT := 1.0 / 60.0
-const HALF := 32.0
+const HALF := 31.0  # half the player's outer hitbox; must match player.gd HALF
 const HORIZON := 150  # frames to look ahead as the cube (2.5 s)
 const SHIP_HORIZON := 90  # frames to look ahead as the ship (1.5 s)
 const SHIP_CHOICE_EVERY := 4  # the planner may change hold / let go every this many frames
@@ -30,6 +30,7 @@ var speed: float
 var gravity: float
 var jump_v: float
 var corner: float
+var push_clearance: float
 var ship_physics: GDScript  # player.gd, for its ship_velocity()
 var mode_ship: int
 var lane_height: float
@@ -58,6 +59,8 @@ func _initialize() -> void:
 	game = root.get_node("Game")
 	game.save_enabled = false
 	var p: GDScript = load("res://scripts/player.gd")
+	assert(is_equal_approx(p.HALF, HALF), "verify_levels.gd HALF must match player.gd")
+	push_clearance = p.PUSH_CLEARANCE
 	speed = p.SPEED
 	gravity = p.GRAVITY
 	jump_v = p.JUMP_VELOCITY
@@ -351,26 +354,29 @@ func _step(s: Array, jump: bool) -> Array:
 		y += dy * best_t
 		if best_hit == 1:
 			# The game slides along the wall for the rest of the frame, then checks
-			# whether only a corner was clipped. The cube can only be bumped away from
-			# gravity; the ship either way (trying "up" relative to gravity first).
+			# whether only the outer hitbox clipped the block: if so it pushes out above
+			# or below by exactly enough (the shorter way first), else it's a crash.
 			var slid_y := y + dy * (1.0 - best_t)
-			var up_y := best_rect.position.y - HALF
-			var down_y := best_rect.end.y + HALF
-			var up_ok := slid_y + HALF - best_rect.position.y <= corner and _box_free(x + 4.0, up_y)
-			var down_ok := best_rect.end.y - (slid_y - HALF) <= corner and _box_free(x + 4.0, down_y)
-			var first_up := g > 0.0
-			if (ship or first_up) and up_ok and (first_up or not down_ok):
-				x += 4.0
-				y = up_y
-			elif (ship or not first_up) and down_ok:
-				x += 4.0
-				y = down_y
-			elif ship and up_ok:
-				x += 4.0
-				y = up_y
-			else:
+			var up_amt := slid_y + HALF - best_rect.position.y
+			var down_amt := best_rect.end.y - (slid_y - HALF)
+			var options := []
+			if up_amt <= corner:
+				options.append([up_amt, best_rect.position.y - HALF - push_clearance])
+			if down_amt <= corner:
+				options.append([down_amt, best_rect.end.y + HALF + push_clearance])
+			options.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+			var saved := false
+			for opt in options:
+				if _box_free(x + 4.0, opt[1]):
+					# Speed is kept if the push goes the way we're moving, else stopped.
+					if vy * (opt[1] - slid_y) <= 0.0:
+						vy = 0.0
+					x += 4.0
+					y = opt[1]
+					saved = true
+					break
+			if not saved:
 				return []  # ran into the side of a block
-			vy = 0.0
 			on_floor = false
 			break
 		on_floor = (best_hit == 2) == (g > 0.0)
