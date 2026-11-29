@@ -1,14 +1,90 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
+[ext_resource type="PackedScene" path="res://scenes/player.tscn" id="2_player"]
+[ext_resource type="PackedScene" path="res://scenes/game_over_menu.tscn" id="3_menu"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_ground"]
+size = Vector2(100000, 800)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_finish"]
+size = Vector2(32, 2000)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_fill"]
+bg_color = Color(0.2, 0.85, 1, 1)
 
 [node name="Main" type="Node2D"]
 script = ExtResource("1_main")
 
-[node name="Label" type="Label" parent="."]
-offset_left = 40.0
-offset_top = 40.0
-offset_right = 600.0
-offset_bottom = 80.0
-theme_override_font_sizes/font_size = 32
-text = "Colin's Game"
+[node name="Background" type="CanvasLayer" parent="."]
+layer = -1
+
+[node name="Sky" type="ColorRect" parent="Background"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.16, 0.12, 0.38, 1)
+
+[node name="Ground" type="StaticBody2D" parent="."]
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Ground"]
+position = Vector2(49000, 400)
+shape = SubResource("RectangleShape2D_ground")
+
+[node name="Fill" type="ColorRect" parent="Ground"]
+offset_left = -1000.0
+offset_right = 99000.0
+offset_bottom = 800.0
+color = Color(0.09, 0.07, 0.24, 1)
+
+[node name="Edge" type="ColorRect" parent="Ground"]
+offset_left = -1000.0
+offset_right = 99000.0
+offset_bottom = 4.0
+color = Color(0.95, 0.95, 1, 1)
+
+[node name="Spikes" type="Node2D" parent="."]
+
+[node name="Finish" type="Area2D" parent="."]
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Finish"]
+position = Vector2(0, -1000)
+shape = SubResource("RectangleShape2D_finish")
+
+[node name="Line" type="ColorRect" parent="Finish"]
+offset_left = -6.0
+offset_top = -900.0
+offset_right = 6.0
+color = Color(0.4, 1, 0.5, 0.9)
+
+[node name="Player" parent="." instance=ExtResource("2_player")]
+position = Vector2(200, -32)
+
+[node name="Camera2D" type="Camera2D" parent="."]
+position = Vector2(550, -180)
+process_callback = 0
+
+[node name="HUD" type="CanvasLayer" parent="."]
+
+[node name="AttemptLabel" type="Label" parent="HUD"]
+offset_left = 24.0
+offset_top = 16.0
+offset_right = 400.0
+offset_bottom = 60.0
+theme_override_font_sizes/font_size = 28
+text = "Attempt 1"
+
+[node name="ProgressBar" type="ProgressBar" parent="HUD"]
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -250.0
+offset_top = 24.0
+offset_right = 250.0
+offset_bottom = 48.0
+grow_horizontal = 2
+theme_override_styles/fill = SubResource("StyleBoxFlat_fill")
+
+[node name="GameOverMenu" parent="." instance=ExtResource("3_menu")]
