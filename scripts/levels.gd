@@ -254,6 +254,17 @@ const LEVELS := [
 ]
 
 
+## Look of the level you build in the level maker.
+const CUSTOM_LEVEL := {
+	"name": "My Level",
+	"difficulty": "Custom",
+	"music": "res://audio/level_4.wav",
+	"sky": Color(0.12, 0.1, 0.3),
+	"ground": Color(0.06, 0.05, 0.18),
+	"block": Color(1.0, 0.7, 0.25),
+}
+
+
 ## The level's rows (top row first), all the same width, chunks joined left to right.
 static func build_rows(level_index: int) -> PackedStringArray:
 	var names: Array = LEVELS[level_index].chunks

@@ -82,9 +82,22 @@ size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 22
 text = "Cube: Classic"
 
-[node name="QuitButton" type="Button" parent="Center/VBox"]
+[node name="BottomRow" type="HBoxContainer" parent="Center/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="MakerButton" type="Button" parent="Center/VBox/BottomRow"]
 custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 2.0
+theme_override_font_sizes/font_size = 20
+text = "Level maker"
+
+[node name="QuitButton" type="Button" parent="Center/VBox/BottomRow"]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 20
 text = "Quit"
 

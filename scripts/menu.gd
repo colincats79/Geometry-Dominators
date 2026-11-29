@@ -15,7 +15,8 @@ var _selected_style: StyleBoxFlat
 @onready var level_list: VBoxContainer = $Center/VBox/LevelList
 @onready var cube_button: Button = $Center/VBox/CubeRow/CubeButton
 @onready var preview_holder: Control = $Center/VBox/CubeRow/Preview
-@onready var quit_button: Button = $Center/VBox/QuitButton
+@onready var quit_button: Button = $Center/VBox/BottomRow/QuitButton
+@onready var maker_button: Button = $Center/VBox/BottomRow/MakerButton
 @onready var picker: Control = $CubePicker
 @onready var grid: GridContainer = $CubePicker/Center/Panel/Margin/VBox/Grid
 @onready var picker_hint: Label = $CubePicker/Center/Panel/Margin/VBox/Hint
@@ -29,6 +30,7 @@ func _ready() -> void:
 		level_list.add_child(_make_level_button(i))
 	level_list.get_child(0).grab_focus()
 	quit_button.pressed.connect(get_tree().quit)
+	maker_button.pressed.connect(Game.open_editor)
 
 	_preview = CubeArt.new()
 	_preview.position = Vector2(28, 28)

@@ -35,6 +35,8 @@ const SHIP_TURN_BOOST := 2.0
 ## Top speeds going up and going down (px/s).
 const SHIP_MAX_RISE := 520.0
 const SHIP_MAX_FALL := 440.0
+## The ship can't fly higher than this (8 tiles up), so it never leaves the screen.
+const SHIP_TOP := -8 * 64.0 + 32.0
 
 ## How many physics frames the trail behind the player lasts.
 const TRAIL_LENGTH := 14
@@ -115,6 +117,11 @@ func _physics_process(delta: float) -> void:
 			velocity.y = JUMP_VELOCITY
 
 	move_and_slide()
+
+	if mode == MODE_SHIP and position.y < SHIP_TOP:
+		# Invisible ceiling for levels without one (built-in levels never reach it).
+		position.y = SHIP_TOP
+		velocity.y = maxf(velocity.y, 0.0)
 
 	if mode == MODE_SHIP:
 		# Nose follows the direction of travel.

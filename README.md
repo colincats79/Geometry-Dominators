@@ -19,6 +19,10 @@ You're a cube that runs forward on its own. Pick a level from the start menu, ju
 
 You can land on top of blocks, but running into the side of one kills you.
 
+## Level maker
+
+Press **Level maker** on the start menu to build your own level. Pick a tool from the bottom bar (or press 1–6) and left-click or drag to place blocks, spikes, hanging spikes, ship portals and cube portals. Right-click to erase, and scroll with A/D, the arrow keys or the mouse wheel. The finish line sits 6 squares after the last thing you placed. Press **Play** to try it; crashing or pressing Esc brings you back to the editor. Your level is saved automatically.
+
 ## Editing levels
 
 Levels are in `scripts/levels.gd`. Each level is a list of chunks, and each chunk is drawn as text: `#` block, `^` spike, `v` hanging spike, `.` empty, `S` ship portal, `C` cube portal. Stack `S` or `C` in a column to make a taller portal. Ship sections need a ceiling: a full top row of `#`, at most 8 rows up.

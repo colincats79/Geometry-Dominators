@@ -32,7 +32,7 @@ var _completed := false
 
 
 func _ready() -> void:
-	level = Levels.LEVELS[Game.current_level]
+	level = Levels.CUSTOM_LEVEL if Game.playing_custom else Levels.LEVELS[Game.current_level]
 	_apply_colors()
 	_build_level()
 	_start_x = player.position.x
@@ -41,8 +41,14 @@ func _ready() -> void:
 	menu.primary_pressed.connect(_on_menu_primary)
 	menu.back_pressed.connect(Game.go_to_menu)
 	attempt_label.text = "Attempt %d" % Game.attempt
-	level_label.text = "%d. %s" % [Game.current_level + 1, level.name]
+	if Game.playing_custom:
+		level_label.text = level.name
+		menu.back_button.text = "Back to level maker"
+	else:
+		level_label.text = "%d. %s" % [Game.current_level + 1, level.name]
 	music.stream = load(level.music)
+	if Game.playing_custom:
+		music.finished.connect(music.play)  # custom levels can be any length
 	music.play()
 	_update_camera()
 
@@ -65,7 +71,7 @@ func _apply_colors() -> void:
 
 
 func _build_level() -> void:
-	var rows := Levels.build_rows(Game.current_level)
+	var rows := Game.custom_rows() if Game.playing_custom else Levels.build_rows(Game.current_level)
 	var height := rows.size()
 	for r in height:
 		var line: String = rows[r]
@@ -93,7 +99,7 @@ func _build_level() -> void:
 							n += 1
 						_add_portal(Vector2(x + TILE / 2.0, top_y + n * TILE / 2.0), n * TILE, line[c] == "S")
 			c += 1
-	_level_end_x = Levels.end_x(Game.current_level)
+	_level_end_x = Levels.START_X + rows[0].length() * TILE
 	finish.position.x = _level_end_x
 
 
@@ -128,7 +134,8 @@ func _on_player_died() -> void:
 	sfx.stream = CRASH_SOUND
 	sfx.play()
 	var percent := int(_progress_percent())
-	Game.record_progress(Game.current_level, percent)
+	if not Game.playing_custom:
+		Game.record_progress(Game.current_level, percent)
 	var subtitle := "Attempt %d  ·  %d%% complete" % [Game.attempt, percent]
 	Game.attempt += 1
 	# Let the explosion play before the menu appears.
@@ -145,6 +152,10 @@ func _on_finish_body_entered(body: Node2D) -> void:
 	progress_bar.value = 100.0
 	sfx.stream = WIN_SOUND
 	sfx.play()
+	if Game.playing_custom:
+		var n := Game.attempt
+		menu.open("Level complete!", "Your level, beaten in %d attempt%s" % [n, "" if n == 1 else "s"], "Play again")
+		return
 	var first_clear := Game.best_progress(Game.current_level) < 100
 	Game.record_progress(Game.current_level, 100)
 	var tries := Game.attempt
@@ -159,7 +170,9 @@ func _on_finish_body_entered(body: Node2D) -> void:
 
 
 func _on_menu_primary() -> void:
-	if _completed:
+	if _completed and Game.playing_custom:
+		Game.play_custom()
+	elif _completed:
 		var next: int = Game.current_level + 1
 		Game.start_level(next if next < Levels.LEVELS.size() else Game.current_level)
 	else:
