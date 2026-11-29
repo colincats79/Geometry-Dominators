@@ -32,6 +32,7 @@ var _best := {}  # level index -> best percent reached
 func _ready() -> void:
 	_add_action("jump", [KEY_SPACE, KEY_UP, KEY_W], true)
 	_add_action("restart", [KEY_R, KEY_ENTER, KEY_KP_ENTER], false)
+	_bring_over_old_saves()
 	_load_progress()
 	_load_custom()
 
@@ -99,6 +100,19 @@ func save_custom() -> void:
 		list.append([cell.x, cell.y, custom_cells[cell]])
 	cfg.set_value("level", "cells", list)
 	cfg.save(CUSTOM_PATH)
+
+
+## The game used to be called "Colin's Game", and Godot keeps saves in a folder named
+## after the game. Copy saves from the old folder the first time, so nothing is lost.
+## (The old files are left where they are.)
+func _bring_over_old_saves() -> void:
+	var old_dir := OS.get_user_data_dir().get_base_dir().path_join("Colin's Game")
+	for file_name in [SAVE_PATH.get_file(), CUSTOM_PATH.get_file()]:
+		var old_path := old_dir.path_join(file_name)
+		var new_path := ProjectSettings.globalize_path("user://" + file_name)
+		if FileAccess.file_exists(old_path) and not FileAccess.file_exists(new_path):
+			DirAccess.make_dir_recursive_absolute(new_path.get_base_dir())
+			DirAccess.copy_absolute(old_path, new_path)
 
 
 func _load_custom() -> void:
