@@ -1,8 +1,9 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=8 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
 [ext_resource type="PackedScene" path="res://scenes/player.tscn" id="2_player"]
 [ext_resource type="PackedScene" path="res://scenes/game_over_menu.tscn" id="3_menu"]
+[ext_resource type="Script" path="res://scripts/blocks.gd" id="4_blocks"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_ground"]
 size = Vector2(100000, 800)
@@ -45,6 +46,9 @@ offset_right = 99000.0
 offset_bottom = 4.0
 color = Color(0.95, 0.95, 1, 1)
 
+[node name="Blocks" type="StaticBody2D" parent="."]
+script = ExtResource("4_blocks")
+
 [node name="Spikes" type="Node2D" parent="."]
 
 [node name="Finish" type="Area2D" parent="."]
@@ -66,6 +70,12 @@ position = Vector2(200, -32)
 position = Vector2(550, -180)
 process_callback = 0
 
+[node name="Music" type="AudioStreamPlayer" parent="."]
+volume_db = -4.0
+
+[node name="Sfx" type="AudioStreamPlayer" parent="."]
+volume_db = -2.0
+
 [node name="HUD" type="CanvasLayer" parent="."]
 
 [node name="AttemptLabel" type="Label" parent="HUD"]
@@ -75,6 +85,19 @@ offset_right = 400.0
 offset_bottom = 60.0
 theme_override_font_sizes/font_size = 28
 text = "Attempt 1"
+
+[node name="LevelLabel" type="Label" parent="HUD"]
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -424.0
+offset_top = 20.0
+offset_right = -24.0
+offset_bottom = 56.0
+grow_horizontal = 0
+theme_override_font_sizes/font_size = 22
+text = "1. Level"
+horizontal_alignment = 2
 
 [node name="ProgressBar" type="ProgressBar" parent="HUD"]
 anchors_preset = 5

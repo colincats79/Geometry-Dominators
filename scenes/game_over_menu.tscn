@@ -34,7 +34,7 @@ theme_override_constants/margin_bottom = 28
 
 [node name="VBox" type="VBoxContainer" parent="Center/Panel/Margin"]
 layout_mode = 2
-theme_override_constants/separation = 16
+theme_override_constants/separation = 14
 
 [node name="Title" type="Label" parent="Center/Panel/Margin/VBox"]
 layout_mode = 2
@@ -48,15 +48,21 @@ theme_override_font_sizes/font_size = 20
 text = "Attempt 1"
 horizontal_alignment = 1
 
-[node name="RestartButton" type="Button" parent="Center/Panel/Margin/VBox"]
+[node name="PrimaryButton" type="Button" parent="Center/Panel/Margin/VBox"]
 custom_minimum_size = Vector2(0, 56)
 layout_mode = 2
 theme_override_font_sizes/font_size = 26
 text = "Restart"
 
+[node name="BackButton" type="Button" parent="Center/Panel/Margin/VBox"]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "Level select"
+
 [node name="Hint" type="Label" parent="Center/Panel/Margin/VBox"]
 modulate = Color(1, 1, 1, 0.6)
 layout_mode = 2
 theme_override_font_sizes/font_size = 14
-text = "or press R / Enter"
+text = "R / Enter: main button  ·  Esc: level select"
 horizontal_alignment = 1
