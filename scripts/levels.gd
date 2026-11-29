@@ -7,10 +7,13 @@ extends RefCounted
 ##   "#"  solid block you can land on (running into its side kills you)
 ##   "^"  spike pointing up (sits on the ground or on top of a block)
 ##   "v"  spike hanging down (from the block above it)
+##   "o"  yellow orb (tap in mid-air to jump again)
+##   "b"  blue orb (tap to flip gravity; needs something to land on above you!)
 ##   "S"  ship portal, "C" cube portal. Stack the letter in a column to make the gate
 ##        taller; one stacked column = one gate.
-## Ship sections need a ceiling (a full row of "#" on top) so you can't fly off screen.
-## Keep chunks at most 8 rows tall so everything stays in view.
+## A ship portal makes a lane 9 tiles tall (roof and floor) around itself, so ship
+## sections don't need a ceiling, though they can have one. The camera follows the cube
+## up and down, so chunks can be tall.
 ## Every row of a chunk must be the same length. One character = one 64 px tile.
 ## At 600 px/s the cube covers about 9.4 tiles per second.
 
@@ -91,6 +94,27 @@ const CHUNKS := {
 		"....######............",
 		"....vvvvvv............",
 		"..............^^......",
+	],
+
+	# --- Orbs ------------------------------------------------------------------------
+	# Too wide to jump: hit the yellow orb on the way down to jump again.
+	"orb_pit": [
+		"........o.........",
+		"....^^^^^^^^......",
+	],
+	# Wall too tall to jump: tap the orb near the top of your jump.
+	"orb_tower": [
+		".....o..######....",
+		"........######....",
+		"........######....",
+	],
+	# Blue orb flips you onto the ceiling, jump the hanging spikes, blue orb flips you back.
+	"flip_run": [
+		"....####################################....",
+		"...................vv..........v............",
+		".....................................b......",
+		"......b.....................................",
+		".........^^^^^^^.......^^^^^^...............",
 	],
 
 	# --- Ship sections -------------------------------------------------------------
@@ -185,6 +209,28 @@ const CHUNKS := {
 		"....#.............#...........",
 		"....#.............#...........",
 	],
+	# Yellow orb kicks the ship up over a tall wall.
+	"ship_yellow": [
+		"##################",
+		"..................",
+		"..................",
+		"............^.....",
+		"............#.....",
+		"............#.....",
+		"....o.......#.....",
+		"............#.....",
+	],
+	# Blue orb flips the ship (holding now pushes it down), second one flips it back.
+	"ship_flip": [
+		"##################################",
+		".....................#............",
+		".....................#............",
+		".....................v............",
+		"....b...........................b.",
+		"...........^......................",
+		"...........#......................",
+		"...........#......................",
+	],
 	"ship_exit": [
 		"######......",
 		"....C.......",
@@ -249,6 +295,19 @@ const LEVELS := [
 			"ship_enter", "ship_flat", "ship_low_wall", "ship_high_wall", "ship_zigzag",
 			"ship_tunnel", "ship_spike_floor", "ship_wave", "ship_slalom", "ship_exit",
 			"run", "spike3", "stairs", "spike2", "hop_chain", "box_wide", "run",
+		],
+	},
+	{
+		"name": "Orb Odyssey",
+		"difficulty": "Hard",
+		"music": "res://audio/level_5.wav",
+		"sky": Color(0.2, 0.07, 0.3),
+		"ground": Color(0.09, 0.03, 0.15),
+		"block": Color(0.3, 0.75, 1.0),
+		"chunks": [
+			"run", "orb_pit", "spike2", "orb_tower", "spike", "orb_pit", "box", "flip_run",
+			"spike_pair", "ship_enter", "ship_flat", "ship_yellow", "ship_flip", "ship_zigzag",
+			"ship_exit", "run", "orb_pit", "spike3", "run",
 		],
 	},
 ]

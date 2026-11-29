@@ -103,6 +103,13 @@ func _draw_cube(pattern: String, body: Color, detail: Color) -> void:
 		"star":
 			draw_colored_polygon(_star(22, 9), DARK)
 			draw_colored_polygon(_star(16, 6.5), detail)
+		"orbit":
+			# A glowing orb with a little moon circling it.
+			draw_arc(Vector2.ZERO, 17, 0, TAU, 32, DARK, 9.0)
+			draw_arc(Vector2.ZERO, 17, 0, TAU, 32, detail, 5.0)
+			draw_circle(Vector2.ZERO, 8, detail.lightened(0.4))
+			draw_circle(Vector2(15, -15), 7, DARK)
+			draw_circle(Vector2(15, -15), 4.5, detail)
 
 
 func _diamond(r: float) -> PackedVector2Array:

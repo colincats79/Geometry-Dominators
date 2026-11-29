@@ -25,7 +25,7 @@ func _ready() -> void:
 
 func _on_body_entered(body: Node2D) -> void:
 	if body.has_method("set_mode"):
-		body.set_mode(body.MODE_SHIP if to_ship else body.MODE_CUBE)
+		body.set_mode(body.MODE_SHIP if to_ship else body.MODE_CUBE, global_position.y)
 
 
 func _process(delta: float) -> void:

@@ -5,6 +5,8 @@ extends CharacterBody2D
 ## Portals in the level switch between the two (see portal.gd).
 
 signal died
+## Sent when switching between cube and ship (the level draws the ship lane from it).
+signal mode_changed(new_mode: int, lane_top: float, lane_bottom: float)
 
 const Skins := preload("res://scripts/skins.gd")
 
@@ -32,11 +34,28 @@ const SHIP_FALL := 1700.0
 ## Extra push while turning around (e.g. holding while still falling), so the ship
 ## starts climbing almost the moment you click instead of gliding flat first.
 const SHIP_TURN_BOOST := 2.0
-## Top speeds going up and going down (px/s).
+## Top speeds going up and going down (px/s). Equal, so the ship dives at the same
+## angle it climbs.
 const SHIP_MAX_RISE := 520.0
-const SHIP_MAX_FALL := 440.0
-## The ship can't fly higher than this (8 tiles up), so it never leaves the screen.
-const SHIP_TOP := -8 * 64.0 + 32.0
+const SHIP_MAX_FALL := 520.0
+## How fast extra speed (from a yellow orb) wears off once the ship is past its top speed.
+const SHIP_OVERSPEED_DRAG := 1500.0
+## Going through a ship portal puts you in a "lane" this many tiles tall, with a roof
+## and a floor you can slide along. It's centred on the portal (resting on the ground
+## if the portal is low) and goes away when you turn back into a cube.
+const SHIP_LANE_TILES := 9
+## Fly off the top of the world (e.g. upside-down with nothing above you) and you crash.
+const SKY_LIMIT := -2400.0
+
+## Orbs: tap jump while touching one (the cube can also click in mid-air beforehand
+## and hold; see _physics_process).
+##   Yellow: the cube does a fresh full jump; the ship gets kicked upward.
+##   Blue: flips gravity (the cube falls up, the ship's controls flip too).
+const ORB_YELLOW := "o"
+const ORB_BLUE := "b"
+const SHIP_ORB_BOOST := 760.0  # ship's speed (away from gravity) after a yellow orb
+const BLUE_ORB_PUSH := 300.0  # cube's speed toward the new gravity after a blue orb
+const SHIP_BLUE_PUSH := 200.0
 
 ## How many physics frames the trail behind the player lasts.
 const TRAIL_LENGTH := 14
@@ -44,10 +63,18 @@ const TRAIL_LENGTH := 14
 const SHIP_EXHAUST := Vector2(-38, 11)
 
 var mode := MODE_CUBE
+## The ship lane's roof and floor (world y), set by the last ship portal.
+var lane_top := -SHIP_LANE_TILES * 64.0
+var lane_bottom := 0.0
+## 1 = normal gravity (falls down), -1 = flipped by a blue orb (falls up).
+var gravity_dir := 1.0
 var is_dead := false
 var _active := true
 var _spin_speed := 0.0
 var _trail: Line2D
+var _orbs: Array[Node] = []  # orbs we're touching right now
+var _was_holding := false
+var _buffer_armed := false  # cube clicked in mid-air and is still holding
 
 @onready var visual: Node2D = $Visual
 @onready var explosion: CPUParticles2D = $Explosion
@@ -85,17 +112,30 @@ func _make_trail() -> void:
 func _update_trail() -> void:
 	var source := global_position
 	if mode == MODE_SHIP:
-		source += SHIP_EXHAUST.rotated(visual.rotation)
+		source += Vector2(SHIP_EXHAUST.x, SHIP_EXHAUST.y * gravity_dir).rotated(visual.rotation)
 	_trail.add_point(source)
 	while _trail.get_point_count() > TRAIL_LENGTH:
 		_trail.remove_point(0)
 
 
-## Switch between cube and ship (called by portals).
-func set_mode(new_mode: int) -> void:
+## Roof and floor (top y, bottom y) of the ship lane made by a portal centred at portal_y.
+## Also used by the level maker and tools/verify_levels.gd.
+static func lane_for_portal(portal_y: float) -> Vector2:
+	var height := SHIP_LANE_TILES * 64.0
+	var bottom := minf(0.0, roundf((portal_y + height / 2.0) / 64.0) * 64.0)
+	return Vector2(bottom - height, bottom)
+
+
+## Switch between cube and ship (called by portals, with the portal's centre height).
+func set_mode(new_mode: int, portal_y := 0.0) -> void:
 	if new_mode == mode or is_dead:
 		return
 	mode = new_mode
+	if mode == MODE_SHIP:
+		var lane := lane_for_portal(portal_y)
+		lane_top = lane.x
+		lane_bottom = lane.y
+	mode_changed.emit(mode, lane_top, lane_bottom)
 	_trail.clear_points()  # start fresh from the new shape's exhaust / center
 	visual.ship = mode == MODE_SHIP
 	visual.rotation = 0.0
@@ -109,19 +149,41 @@ func _physics_process(delta: float) -> void:
 
 	velocity.x = SPEED
 	var holding := Input.is_action_pressed("jump")
+	# A fresh press: either Godot saw it this frame, or it's down now and wasn't last frame.
+	var tapped := Input.is_action_just_pressed("jump") or (holding and not _was_holding)
+	_was_holding = holding
 	if mode == MODE_SHIP:
-		velocity.y = ship_velocity(velocity.y, holding, delta)
+		velocity.y = ship_velocity(velocity.y, holding, delta, gravity_dir)
 	else:
-		velocity.y += GRAVITY * delta
-		if is_on_floor() and holding:
-			velocity.y = JUMP_VELOCITY
+		velocity.y += GRAVITY * gravity_dir * delta
+	# A fresh tap while touching an orb uses the orb instead of a normal jump.
+	# The cube can also "buffer" an orb: click in mid-air and keep holding, and the next
+	# orb you touch fires straight away. Only a click made in the air counts (holding on
+	# from a ground jump doesn't), and each buffer is used up by one orb.
+	# (The ship holds to fly, so it always needs a fresh tap.)
+	if mode == MODE_CUBE:
+		_buffer_armed = (_buffer_armed or (tapped and not is_on_floor())) and holding and not is_on_floor()
+	else:
+		_buffer_armed = false
+	var used_orb := (tapped or _buffer_armed) and _use_orb()
+	if used_orb:
+		_buffer_armed = false
+	if mode == MODE_CUBE and not used_orb and is_on_floor() and holding:
+		velocity.y = JUMP_VELOCITY * gravity_dir
 
 	move_and_slide()
 
-	if mode == MODE_SHIP and position.y < SHIP_TOP:
-		# Invisible ceiling for levels without one (built-in levels never reach it).
-		position.y = SHIP_TOP
-		velocity.y = maxf(velocity.y, 0.0)
+	if mode == MODE_SHIP:
+		# The ship lane's roof and floor: slide along them like a block.
+		if position.y < lane_top + 32.0:
+			position.y = lane_top + 32.0
+			velocity.y = maxf(velocity.y, 0.0)
+		elif position.y > lane_bottom - 32.0:
+			position.y = lane_bottom - 32.0
+			velocity.y = minf(velocity.y, 0.0)
+	if position.y < SKY_LIMIT:
+		die()
+		return
 
 	if mode == MODE_SHIP:
 		# Nose follows the direction of travel.
@@ -132,7 +194,7 @@ func _physics_process(delta: float) -> void:
 		var target := snappedf(visual.rotation, PI / 2.0)
 		visual.rotation = lerp_angle(visual.rotation, target, 0.5)
 	else:
-		visual.rotation = wrapf(visual.rotation + _spin_speed * delta, -PI, PI)
+		visual.rotation = wrapf(visual.rotation + _spin_speed * gravity_dir * delta, -PI, PI)
 
 	# Running face-first into something solid kills you, unless you only clipped a corner.
 	if is_on_wall() and not _try_corner_save():
@@ -142,19 +204,60 @@ func _physics_process(delta: float) -> void:
 
 
 ## The ship's new vertical speed after one frame (also used by tools/verify_levels.gd).
-static func ship_velocity(vy: float, holding: bool, delta: float) -> float:
+## `g` is the gravity direction: with flipped gravity, holding pushes the ship down.
+static func ship_velocity(vy: float, holding: bool, delta: float, g := 1.0) -> float:
+	var v := vy * g  # worked out as if gravity were normal, then flipped back
 	var accel := -SHIP_LIFT if holding else SHIP_FALL
-	if (holding and vy > 0.0) or (not holding and vy < 0.0):
+	if (holding and v > 0.0) or (not holding and v < 0.0):
 		accel *= SHIP_TURN_BOOST
-	return clampf(vy + accel * delta, -SHIP_MAX_RISE, SHIP_MAX_FALL)
+	var nv := v + accel * delta
+	# Past top speed (e.g. after a yellow orb) the extra speed wears off instead of
+	# being cut instantly; otherwise this is a plain speed limit.
+	if nv < -SHIP_MAX_RISE:
+		nv = minf(-SHIP_MAX_RISE, maxf(nv, v + SHIP_OVERSPEED_DRAG * delta))
+	elif nv > SHIP_MAX_FALL:
+		nv = maxf(SHIP_MAX_FALL, minf(nv, v - SHIP_OVERSPEED_DRAG * delta))
+	return nv * g
+
+
+## Called by orbs as the player starts / stops touching them.
+func touch_orb(orb: Node, touching: bool) -> void:
+	if touching:
+		_orbs.append(orb)
+	else:
+		_orbs.erase(orb)
+
+
+## Uses the first unused orb we're touching. Returns true if one was used.
+func _use_orb() -> bool:
+	for orb in _orbs:
+		if orb.used:
+			continue
+		orb.use()
+		if orb.kind == ORB_YELLOW:
+			if mode == MODE_SHIP:
+				velocity.y = -SHIP_ORB_BOOST * gravity_dir
+			else:
+				velocity.y = JUMP_VELOCITY * gravity_dir
+		else:
+			set_gravity(-gravity_dir)
+			velocity.y = (SHIP_BLUE_PUSH if mode == MODE_SHIP else BLUE_ORB_PUSH) * gravity_dir
+		return true
+	return false
+
+
+func set_gravity(dir: float) -> void:
+	gravity_dir = dir
+	up_direction = Vector2(0, -dir)  # so "on the floor" means the ceiling when flipped
+	visual.scale.y = dir
 
 
 ## If we just caught a block's corner, pop past it. Returns false if it's a real wall hit.
-## The cube can only be bumped up; the ship can also be bumped down under a corner.
+## The cube can only be bumped "up" (away from gravity); the ship either way.
 func _try_corner_save() -> bool:
-	if _corner_hop(-1.0):
+	if _corner_hop(-gravity_dir):
 		return true
-	return mode == MODE_SHIP and _corner_hop(1.0)
+	return mode == MODE_SHIP and _corner_hop(gravity_dir)
 
 
 func _corner_hop(dir: float) -> bool:

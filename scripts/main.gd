@@ -6,8 +6,17 @@ const Levels := preload("res://scripts/levels.gd")
 const Skins := preload("res://scripts/skins.gd")
 const SpikeScene := preload("res://scenes/spike.tscn")
 const Portal := preload("res://scripts/portal.gd")
+const Orb := preload("res://scripts/orb.gd")
 const TILE := Levels.TILE
+const ShipLane := preload("res://scripts/ship_lane.gd")
 const CAMERA_LEAD := 350.0
+## Lowest the camera goes (ground near the bottom of the screen).
+const CAMERA_GROUND_Y := -180.0
+## The cube can get this far above / below the middle of the screen before the camera follows.
+const CAMERA_UP_ROOM := 200.0
+const CAMERA_DOWN_ROOM := 200.0
+## Highest the camera goes; above this you fly off the top of the world.
+const CAMERA_TOP_Y := -2000.0
 const CRASH_SOUND := preload("res://audio/crash.wav")
 const WIN_SOUND := preload("res://audio/win.wav")
 
@@ -16,6 +25,8 @@ var _start_x := 0.0
 var _level_end_x := 0.0
 var _game_over := false
 var _completed := false
+var _camera_target_y := CAMERA_GROUND_Y
+var _lane: Node2D
 
 @onready var player: CharacterBody2D = $Player
 @onready var camera: Camera2D = $Camera2D
@@ -36,6 +47,12 @@ func _ready() -> void:
 	_apply_colors()
 	_build_level()
 	_start_x = player.position.x
+	camera.make_current()
+	_lane = ShipLane.new()
+	_lane.camera = camera
+	add_child(_lane)
+	move_child(_lane, blocks.get_index())  # drawn behind the blocks and player
+	player.mode_changed.connect(_on_player_mode_changed)
 	player.died.connect(_on_player_died)
 	finish.body_entered.connect(_on_finish_body_entered)
 	menu.primary_pressed.connect(_on_menu_primary)
@@ -98,6 +115,11 @@ func _build_level() -> void:
 						while r + n < height and rows[r + n][c] == line[c]:
 							n += 1
 						_add_portal(Vector2(x + TILE / 2.0, top_y + n * TILE / 2.0), n * TILE, line[c] == "S")
+				"o", "b":
+					var orb := Orb.new()
+					orb.kind = line[c]
+					orb.position = Vector2(x + TILE / 2.0, top_y + TILE / 2.0)
+					portals.add_child(orb)  # orbs live with the portals
 			c += 1
 	_level_end_x = Levels.START_X + rows[0].length() * TILE
 	finish.position.x = _level_end_x
@@ -120,6 +142,27 @@ func _add_portal(center: Vector2, height_px: float, to_ship: bool) -> void:
 
 func _update_camera() -> void:
 	camera.position.x = player.position.x + CAMERA_LEAD
+	if player.is_dead:
+		return
+	if player.mode == player.MODE_SHIP:
+		# Lock onto the middle of the ship lane.
+		_camera_target_y = (player.lane_top + player.lane_bottom) / 2.0
+	else:
+		# Only move when the cube gets near the top or bottom of the screen.
+		var y := player.position.y
+		if y < _camera_target_y - CAMERA_UP_ROOM:
+			_camera_target_y = y + CAMERA_UP_ROOM
+		elif y > _camera_target_y + CAMERA_DOWN_ROOM:
+			_camera_target_y = y - CAMERA_DOWN_ROOM
+	_camera_target_y = clampf(_camera_target_y, CAMERA_TOP_Y, CAMERA_GROUND_Y)
+	camera.position.y = lerpf(camera.position.y, _camera_target_y, 0.12)
+
+
+func _on_player_mode_changed(new_mode: int, lane_top: float, lane_bottom: float) -> void:
+	if new_mode == player.MODE_SHIP:
+		_lane.start(player.position.x, lane_top, lane_bottom)
+	else:
+		_lane.stop(player.position.x)
 
 
 func _progress_percent() -> float:

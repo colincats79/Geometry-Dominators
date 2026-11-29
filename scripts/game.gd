@@ -19,12 +19,12 @@ var save_enabled := true
 var selected_skin := 0
 
 ## The level you're building in the level maker: Vector2i(column, rows up from the
-## ground) -> "#", "^", "v", "S" or "C" (same letters as levels.gd).
+## ground) -> "#", "^", "v", "S", "C", "o" or "b" (same letters as levels.gd).
 var custom_cells := {}
 ## True while playing the level-maker level (crashing / Esc go back to the editor).
 var playing_custom := false
 ## Where the level maker was scrolled to, so it comes back to the same spot.
-var editor_scroll_x := -1.0
+var editor_scroll := Vector2(-1.0, 0.0)
 
 var _best := {}  # level index -> best percent reached
 
@@ -106,7 +106,7 @@ func _load_custom() -> void:
 	if cfg.load(CUSTOM_PATH) != OK:
 		return
 	for item in cfg.get_value("level", "cells", []):
-		if item is Array and item.size() == 3 and str(item[2]) in ["#", "^", "v", "S", "C"]:
+		if item is Array and item.size() == 3 and str(item[2]) in ["#", "^", "v", "S", "C", "o", "b"]:
 			custom_cells[Vector2i(int(item[0]), int(item[1]))] = str(item[2])
 
 

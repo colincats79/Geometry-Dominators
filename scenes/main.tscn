@@ -9,7 +9,7 @@
 size = Vector2(100000, 800)
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_finish"]
-size = Vector2(32, 2000)
+size = Vector2(32, 6000)
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_fill"]
 bg_color = Color(0.2, 0.85, 1, 1)
@@ -56,12 +56,12 @@ script = ExtResource("4_blocks")
 [node name="Finish" type="Area2D" parent="."]
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="Finish"]
-position = Vector2(0, -1000)
+position = Vector2(0, -3000)
 shape = SubResource("RectangleShape2D_finish")
 
 [node name="Line" type="ColorRect" parent="Finish"]
 offset_left = -6.0
-offset_top = -900.0
+offset_top = -3000.0
 offset_right = 6.0
 color = Color(0.4, 1, 0.5, 0.9)
 

@@ -4,15 +4,19 @@ extends Node2D
 ## The level is kept in Game.custom_cells and saved to user://custom_level.cfg.
 ##
 ## Left click / drag: place     Right click / drag: erase
-## A / D, arrows or mouse wheel: scroll     Middle drag: scroll     1-6: pick a tool
+## A / D or wheel: scroll sideways     W / S or Shift + wheel: scroll up and down
+## Middle drag: scroll any way     1-8: pick a tool
 
 const Levels := preload("res://scripts/levels.gd")
 const Portal := preload("res://scripts/portal.gd")
+const Orb := preload("res://scripts/orb.gd")
+const PlayerScript := preload("res://scripts/player.gd")
 const TILE := 64.0
-const ROWS := 8  # rows you can build in, counted up from the ground
+const ROWS := 30  # rows you can build in, counted up from the ground
 const MAX_COLUMNS := 1000
 const SCROLL_SPEED := 900.0
-const CAMERA_Y := -230.0
+const CAMERA_GROUND_Y := -230.0  # lowest view: ground just above the tool bar
+const CAMERA_TOP_Y := -ROWS * 64.0 + 290.0  # highest view: top row just under the top bar
 const MIN_CAMERA_X := 640.0  # left edge of the view at x = 0, so the start is visible
 const OUTLINE := Color(0.95, 0.95, 1)
 const SPIKE_FILL := Color(0.1, 0.1, 0.16)
@@ -24,6 +28,8 @@ const TOOLS := [
 	["v", "Hanging spike", "Spike hanging down"],
 	["S", "Ship portal", "Turns you into the ship. Stack them for a taller portal"],
 	["C", "Cube portal", "Turns you back into the cube. Stack them for a taller portal"],
+	["o", "Yellow orb", "Tap jump while touching it to jump again (kicks the ship up)"],
+	["b", "Blue orb", "Tap jump while touching it to flip gravity. Give them a ceiling to land on!"],
 	["", "Eraser", "Removes whatever is in the square"],
 ]
 
@@ -54,7 +60,8 @@ func _ready() -> void:
 
 	camera = Camera2D.new()
 	camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF  # scrolled every frame
-	camera.position = Vector2(maxf(Game.editor_scroll_x, MIN_CAMERA_X), CAMERA_Y)
+	camera.position = Vector2(maxf(Game.editor_scroll.x, MIN_CAMERA_X),
+		clampf(Game.editor_scroll.y, CAMERA_TOP_Y, CAMERA_GROUND_Y))
 	add_child(camera)
 
 	_build_ui()
@@ -108,7 +115,8 @@ func _build_ui() -> void:
 		var b := _make_button("%d  %s" % [i + 1, TOOLS[i][1]], _select_tool.bind(i))
 		b.toggle_mode = true
 		b.button_group = group
-		b.custom_minimum_size.x = 150
+		b.custom_minimum_size.x = 130
+		b.add_theme_font_size_override("font_size", 15)
 		tool_row.add_child(b)
 		_tool_buttons.append(b)
 	hint_label = Label.new()
@@ -138,7 +146,7 @@ func _make_button(text: String, action: Callable) -> Button:
 func _select_tool(index: int) -> void:
 	_tool = index
 	_tool_buttons[index].button_pressed = true
-	hint_label.text = "%s   ·   Left click: place   ·   Right click: erase   ·   A/D, arrows or wheel: scroll" % TOOLS[index][2]
+	hint_label.text = "%s   ·   Left click: place   ·   Right click: erase   ·   A/D or wheel: sideways   ·   W/S or Shift+wheel: up/down" % TOOLS[index][2]
 	queue_redraw()
 
 
@@ -159,12 +167,12 @@ func _level_width() -> int:
 # --- Buttons -----------------------------------------------------------------------
 
 func _on_play() -> void:
-	Game.editor_scroll_x = camera.position.x
+	Game.editor_scroll = camera.position
 	Game.play_custom()
 
 
 func _on_back() -> void:
-	Game.editor_scroll_x = camera.position.x
+	Game.editor_scroll = camera.position
 	Game.save_custom()
 	Game.open_main_menu()
 
@@ -198,10 +206,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			_on_back()
 	elif event is InputEventMouseButton:
 		match event.button_index:
-			MOUSE_BUTTON_WHEEL_UP:
-				_scroll(-3 * TILE)
-			MOUSE_BUTTON_WHEEL_DOWN:
-				_scroll(3 * TILE)
+			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
+				if not event.pressed:
+					return
+				var step := 3 * TILE * (-1.0 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0)
+				if event.shift_pressed:
+					_scroll(Vector2(0, step))  # Shift + wheel: up and down
+				else:
+					_scroll(Vector2(step, 0))
 			MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT:
 				if event.pressed:
 					_paint_button = event.button_index
@@ -210,18 +222,22 @@ func _unhandled_input(event: InputEvent) -> void:
 					_paint_button = MOUSE_BUTTON_NONE
 	elif event is InputEventMouseMotion:
 		if event.button_mask & MOUSE_BUTTON_MASK_MIDDLE:
-			_scroll(-event.relative.x)
+			_scroll(-event.relative)
 		elif _paint_button != MOUSE_BUTTON_NONE:
 			_paint(_cell_at(make_input_local(event).position))
 
 
 func _process(delta: float) -> void:
-	var dir := 0.0
+	var dir := Vector2.ZERO
 	if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT):
-		dir -= 1.0
+		dir.x -= 1.0
 	if Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT):
-		dir += 1.0
-	if dir != 0.0:
+		dir.x += 1.0
+	if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP):
+		dir.y -= 1.0
+	if Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN):
+		dir.y += 1.0
+	if dir != Vector2.ZERO:
 		var fast := 2.5 if Input.is_physical_key_pressed(KEY_SHIFT) else 1.0
 		_scroll(dir * SCROLL_SPEED * fast * delta)
 	var cell := _cell_at(get_global_mouse_position())
@@ -230,9 +246,10 @@ func _process(delta: float) -> void:
 		queue_redraw()
 
 
-func _scroll(amount: float) -> void:
+func _scroll(amount: Vector2) -> void:
 	var max_x := Levels.START_X + MAX_COLUMNS * TILE
-	camera.position.x = clampf(camera.position.x + amount, MIN_CAMERA_X, max_x)
+	camera.position.x = clampf(camera.position.x + amount.x, MIN_CAMERA_X, max_x)
+	camera.position.y = clampf(camera.position.y + amount.y, CAMERA_TOP_Y, CAMERA_GROUND_Y)
 	queue_redraw()
 
 
@@ -267,25 +284,35 @@ func _draw() -> void:
 	var left := camera.position.x - 700.0
 	var right := camera.position.x + 700.0
 	var top := -ROWS * TILE
+	var view_top := maxf(top, camera.position.y - 400.0)
+	var view_bottom := minf(0.0, camera.position.y + 400.0)
 
 	# Ground.
 	draw_rect(Rect2(left, 0, right - left, 800), Levels.CUSTOM_LEVEL.ground)
 	draw_rect(Rect2(left, 0, right - left, 4), OUTLINE)
 
-	# Grid over the building area.
+	# Grid over the building area (only the part on screen).
 	var first_col := maxi(0, floori((left - Levels.START_X) / TILE))
 	var last_col := ceili((right - Levels.START_X) / TILE)
 	var grid := Color(1, 1, 1, 0.07)
 	var area_left := maxf(Levels.START_X, left)
 	for c in range(first_col, last_col + 1):
 		var x := Levels.START_X + c * TILE
-		draw_line(Vector2(x, top), Vector2(x, 0), grid if c % 4 else Color(1, 1, 1, 0.14))
-	for r in ROWS + 1:
-		draw_line(Vector2(area_left, -r * TILE), Vector2(right, -r * TILE), grid)
-	# Ship ceiling.
-	_dashed(Vector2(area_left, top), Vector2(right, top), Color(1, 0.35, 0.8, 0.6))
-	draw_string(font, Vector2(area_left + 8, top - 8), "The ship can't fly above this line",
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1, 0.6, 0.9, 0.8))
+		draw_line(Vector2(x, view_top), Vector2(x, view_bottom), grid if c % 4 else Color(1, 1, 1, 0.14))
+	for r in range(floori(-view_bottom / TILE), ceili(-view_top / TILE) + 1):
+		draw_line(Vector2(area_left, -r * TILE), Vector2(right, -r * TILE), grid if r % 4 else Color(1, 1, 1, 0.14))
+	# Top of the building area.
+	if top > camera.position.y - 400.0:
+		_dashed(Vector2(area_left, top), Vector2(right, top), Color(1, 1, 1, 0.5))
+		draw_string(font, Vector2(area_left + 8, top - 8), "Top of the level",
+			HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1, 1, 1, 0.6))
+	# Height markers every 4 rows, so you can tell how high you are.
+	for r in range(4, ROWS + 1, 4):
+		var y := -r * TILE
+		if y > view_top and y < view_bottom:
+			draw_string(font, Vector2(area_left + 6, y + 18), str(r), HORIZONTAL_ALIGNMENT_LEFT, -1, 14,
+				Color(1, 1, 1, 0.35))
+	_draw_ship_lanes(left, right)
 
 	# Where the player starts.
 	draw_rect(Rect2(168, -64, 64, 64), Color(1, 1, 1, 0.25), false, 3.0)
@@ -299,7 +326,7 @@ func _draw() -> void:
 	# Finish line.
 	var finish_x := Levels.START_X + _level_width() * TILE
 	if finish_x > left and finish_x < right:
-		draw_rect(Rect2(finish_x - 6, top - 40, 12, -top + 40), Color(0.4, 1, 0.5, 0.9))
+		draw_rect(Rect2(finish_x - 6, view_top - 40, 12, -view_top + 40), Color(0.4, 1, 0.5, 0.9))
 		draw_string(font, Vector2(finish_x + 12, -20), "Finish", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.5, 1, 0.6))
 
 	# Preview of what a click would do.
@@ -311,6 +338,45 @@ func _draw() -> void:
 		else:
 			_draw_piece(_hover, letter, 0.45)
 			draw_rect(rect, Color(1, 1, 1, 0.5), false, 2.0)
+
+
+## Shows where each ship lane's roof and floor will be: from a ship portal to the next
+## cube portal (or the finish), the same way the game works it out.
+func _draw_ship_lanes(left: float, right: float) -> void:
+	# Each stack of portal squares is one portal: [column, centre y, is ship portal].
+	var portals := []
+	for cell: Vector2i in Game.custom_cells:
+		var letter: String = Game.custom_cells[cell]
+		if letter not in ["S", "C"] or Game.custom_cells.get(cell + Vector2i(0, 1), "") == letter:
+			continue  # only start from the top square of each stack
+		var n := 1
+		while Game.custom_cells.get(cell - Vector2i(0, n), "") == letter:
+			n += 1
+		var top_y := -(cell.y + 1) * TILE
+		portals.append([cell.x, top_y + n * TILE / 2.0, letter == "S"])
+	portals.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+
+	var color := Color(1, 0.4, 0.85, 0.85)
+	var in_ship := false
+	var lane := Vector2.ZERO
+	var start_x := 0.0
+	var finish_x := Levels.START_X + _level_width() * TILE
+	for p in portals + [[-1, 0.0, false]]:  # the extra entry closes a lane at the finish
+		var x: float = finish_x if p[0] < 0 else Levels.START_X + p[0] * TILE + TILE / 2.0
+		if p[2] and not in_ship:
+			in_ship = true
+			lane = PlayerScript.lane_for_portal(p[1])
+			start_x = x
+		elif not p[2] and in_ship:
+			in_ship = false
+			var a := maxf(start_x, left)
+			var b := minf(x, right)
+			if a < b:
+				_dashed(Vector2(a, lane.x), Vector2(b, lane.x), color, 4.0)
+				if lane.y < 0.0:
+					_dashed(Vector2(a, lane.y), Vector2(b, lane.y), color, 4.0)
+				draw_string(font, Vector2(a + 8, lane.x + 20), "Ship roof", HORIZONTAL_ALIGNMENT_LEFT,
+					-1, 14, color)
 
 
 func _cell_rect(cell: Vector2i) -> Rect2:
@@ -332,6 +398,17 @@ func _draw_piece(cell: Vector2i, letter: String, alpha: float) -> void:
 				Vector2(cx, base_y + dir * 64), Vector2(cx + 32, base_y)]), Color(OUTLINE, alpha))
 			draw_colored_polygon(PackedVector2Array([Vector2(cx - 25, base_y + dir * 3),
 				Vector2(cx, base_y + dir * 53), Vector2(cx + 25, base_y + dir * 3)]), Color(SPIKE_FILL, alpha))
+		"o", "b":
+			var color := Orb.YELLOW if letter == "o" else Orb.BLUE
+			var c := r.get_center()
+			draw_circle(c, 34.0, Color(color, 0.18 * alpha))
+			draw_arc(c, 26.0, 0, TAU, 32, Color(color.darkened(0.5), alpha), 10.0)
+			draw_arc(c, 26.0, 0, TAU, 32, Color(color, alpha), 6.0)
+			draw_circle(c, 15.0, Color(color.lightened(0.5), 0.9 * alpha))
+			if letter == "b":
+				var dark := Color(color.darkened(0.6), alpha)
+				draw_colored_polygon(PackedVector2Array([c + Vector2(-6, -3), c + Vector2(0, -11), c + Vector2(6, -3)]), dark)
+				draw_colored_polygon(PackedVector2Array([c + Vector2(-6, 3), c + Vector2(0, 11), c + Vector2(6, 3)]), dark)
 		"S", "C":
 			# Each square is drawn as a slice of the gate, so stacked squares join up.
 			var color := Portal.SHIP_COLOR if letter == "S" else Portal.CUBE_COLOR
@@ -351,8 +428,8 @@ func _draw_piece(cell: Vector2i, letter: String, alpha: float) -> void:
 				HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(1, 1, 1, alpha))
 
 
-func _dashed(a: Vector2, b: Vector2, color: Color) -> void:
+func _dashed(a: Vector2, b: Vector2, color: Color, width := 2.0) -> void:
 	var x := a.x - fposmod(a.x, 32.0)
 	while x < b.x:
-		draw_line(Vector2(maxf(x, a.x), a.y), Vector2(minf(x + 18, b.x), a.y), color, 2.0)
+		draw_line(Vector2(maxf(x, a.x), a.y), Vector2(minf(x + 18, b.x), a.y), color, width)
 		x += 32.0

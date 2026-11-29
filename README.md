@@ -10,7 +10,7 @@ A game made with [Godot 4.7](https://godotengine.org/).
 
 ## How to play
 
-You're a cube that runs forward on its own. Pick a level from the start menu, jump over spikes, land on platforms, and reach the green finish line. There are four levels, each 30–45 seconds long with its own music. In level 4, Sky Rider, a pink portal turns you into a ship and a green portal turns you back into a cube.
+You're a cube that runs forward on its own. Pick a level from the start menu, jump over spikes, land on platforms, and reach the green finish line. There are five levels, each 30–45 seconds long with its own music. In level 4, Sky Rider, a pink portal turns you into a ship and a green portal turns you back into a cube. Level 5, Orb Odyssey, shows off orbs: tap jump while touching a **yellow orb** to jump again in mid-air (it kicks the ship upward), or a **blue orb** to flip gravity (the cube falls up and runs on the ceiling; the ship's controls flip too).
 
 - **Jump:** Space, Up arrow, W, or left click. Hold it to keep jumping.
 - **Fly (ship):** hold the same button to fly up, let go to fall. You can slide along floors and ceilings, but spikes and block sides still kill you.
@@ -21,11 +21,11 @@ You can land on top of blocks, but running into the side of one kills you.
 
 ## Level maker
 
-Press **Level maker** on the start menu to build your own level. Pick a tool from the bottom bar (or press 1–6) and left-click or drag to place blocks, spikes, hanging spikes, ship portals and cube portals. Right-click to erase, and scroll with A/D, the arrow keys or the mouse wheel. The finish line sits 6 squares after the last thing you placed. Press **Play** to try it; crashing or pressing Esc brings you back to the editor. Your level is saved automatically.
+Press **Level maker** on the start menu to build your own level. Pick a tool from the bottom bar (or press 1–6) and left-click or drag to place blocks, spikes, hanging spikes, ship portals, cube portals, yellow orbs and blue orbs. Right-click to erase. Scroll sideways with A/D or the mouse wheel, and up and down with W/S or Shift + wheel (you can build 30 squares high; the camera follows the cube up). A ship portal gives the ship a lane 9 squares tall with a roof and floor around the portal, shown as pink dashed lines; it ends at the next cube portal. The finish line sits 6 squares after the last thing you placed. Press **Play** to try it; crashing or pressing Esc brings you back to the editor. Your level is saved automatically.
 
 ## Editing levels
 
-Levels are in `scripts/levels.gd`. Each level is a list of chunks, and each chunk is drawn as text: `#` block, `^` spike, `v` hanging spike, `.` empty, `S` ship portal, `C` cube portal. Stack `S` or `C` in a column to make a taller portal. Ship sections need a ceiling: a full top row of `#`, at most 8 rows up.
+Levels are in `scripts/levels.gd`. Each level is a list of chunks, and each chunk is drawn as text: `#` block, `^` spike, `v` hanging spike, `.` empty, `S` ship portal, `C` cube portal, `o` yellow orb, `b` blue orb. Stack `S` or `C` in a column to make a taller portal. Ship sections need a ceiling: a full top row of `#`, at most 8 rows up.
 
 After changing a level, check that it can still be beaten:
 
