@@ -10,9 +10,10 @@ A game made with [Godot 4.7](https://godotengine.org/).
 
 ## How to play
 
-You're a cube that runs forward on its own. Pick a level from the start menu, jump over spikes, land on platforms, and reach the green finish line. There are three levels (Easy, Medium, Hard), each 30–45 seconds long with its own music.
+You're a cube that runs forward on its own. Pick a level from the start menu, jump over spikes, land on platforms, and reach the green finish line. There are four levels, each 30–45 seconds long with its own music. In level 4, Sky Rider, a pink portal turns you into a ship and a green portal turns you back into a cube.
 
 - **Jump:** Space, Up arrow, W, or left click. Hold it to keep jumping.
+- **Fly (ship):** hold the same button to fly up, let go to fall. You can slide along floors and ceilings, but spikes and block sides still kill you.
 - **Restart after crashing:** the Restart button, R, or Enter.
 - **Back to level select:** Esc.
 
@@ -20,7 +21,7 @@ You can land on top of blocks, but running into the side of one kills you.
 
 ## Editing levels
 
-Levels are in `scripts/levels.gd`. Each level is a list of chunks, and each chunk is drawn as text: `#` block, `^` spike, `v` hanging spike, `.` empty.
+Levels are in `scripts/levels.gd`. Each level is a list of chunks, and each chunk is drawn as text: `#` block, `^` spike, `v` hanging spike, `.` empty, `S` ship portal, `C` cube portal. Stack `S` or `C` in a column to make a taller portal. Ship sections need a ceiling: a full top row of `#`, at most 8 rows up.
 
 After changing a level, check that it can still be beaten:
 

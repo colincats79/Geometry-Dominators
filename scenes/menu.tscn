@@ -44,15 +44,17 @@ grow_vertical = 2
 
 [node name="VBox" type="VBoxContainer" parent="Center"]
 layout_mode = 2
-theme_override_constants/separation = 14
+theme_override_constants/separation = 10
 
 [node name="Title" type="Label" parent="Center/VBox"]
 layout_mode = 2
 theme_override_colors/font_color = Color(1, 0.78, 0.2, 1)
 theme_override_colors/font_outline_color = Color(0.08, 0.08, 0.12, 1)
 theme_override_constants/outline_size = 12
-theme_override_font_sizes/font_size = 68
-text = "COLIN'S GAME"
+theme_override_constants/line_spacing = -18
+theme_override_font_sizes/font_size = 60
+text = "GEOMETRY
+DOMINATORS"
 horizontal_alignment = 1
 
 [node name="Subtitle" type="Label" parent="Center/VBox"]
@@ -90,7 +92,7 @@ text = "Quit"
 modulate = Color(1, 1, 1, 0.6)
 layout_mode = 2
 theme_override_font_sizes/font_size = 16
-text = "Jump: Space / Up / W / click  ·  Esc in a level: back here"
+text = "Jump / fly: Space / Up / W / click  ·  Esc in a level: back here"
 horizontal_alignment = 1
 
 [node name="CubePicker" type="Control" parent="."]

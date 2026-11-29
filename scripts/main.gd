@@ -5,6 +5,7 @@ extends Node2D
 const Levels := preload("res://scripts/levels.gd")
 const Skins := preload("res://scripts/skins.gd")
 const SpikeScene := preload("res://scenes/spike.tscn")
+const Portal := preload("res://scripts/portal.gd")
 const TILE := Levels.TILE
 const CAMERA_LEAD := 350.0
 const CRASH_SOUND := preload("res://audio/crash.wav")
@@ -20,6 +21,7 @@ var _completed := false
 @onready var camera: Camera2D = $Camera2D
 @onready var blocks: StaticBody2D = $Blocks
 @onready var spikes: Node2D = $Spikes
+@onready var portals: Node2D = $Portals
 @onready var finish: Area2D = $Finish
 @onready var menu: CanvasLayer = $GameOverMenu
 @onready var music: AudioStreamPlayer = $Music
@@ -83,6 +85,13 @@ func _build_level() -> void:
 					_add_spike(Vector2(x + TILE / 2.0, top_y + TILE), 0.0)
 				"v":
 					_add_spike(Vector2(x + TILE / 2.0, top_y), PI)
+				"S", "C":
+					# One gate per vertical stack of the same letter; start at its top.
+					if r == 0 or rows[r - 1][c] != line[c]:
+						var n := 1
+						while r + n < height and rows[r + n][c] == line[c]:
+							n += 1
+						_add_portal(Vector2(x + TILE / 2.0, top_y + n * TILE / 2.0), n * TILE, line[c] == "S")
 			c += 1
 	_level_end_x = Levels.end_x(Game.current_level)
 	finish.position.x = _level_end_x
@@ -93,6 +102,14 @@ func _add_spike(base_center: Vector2, angle: float) -> void:
 	spike.position = base_center
 	spike.rotation = angle
 	spikes.add_child(spike)
+
+
+func _add_portal(center: Vector2, height_px: float, to_ship: bool) -> void:
+	var portal := Portal.new()
+	portal.position = center
+	portal.height = height_px
+	portal.to_ship = to_ship
+	portals.add_child(portal)
 
 
 func _update_camera() -> void:

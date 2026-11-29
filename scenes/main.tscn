@@ -51,6 +51,8 @@ script = ExtResource("4_blocks")
 
 [node name="Spikes" type="Node2D" parent="."]
 
+[node name="Portals" type="Node2D" parent="."]
+
 [node name="Finish" type="Area2D" parent="."]
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="Finish"]

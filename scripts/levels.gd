@@ -7,6 +7,10 @@ extends RefCounted
 ##   "#"  solid block you can land on (running into its side kills you)
 ##   "^"  spike pointing up (sits on the ground or on top of a block)
 ##   "v"  spike hanging down (from the block above it)
+##   "S"  ship portal, "C" cube portal. Stack the letter in a column to make the gate
+##        taller; one stacked column = one gate.
+## Ship sections need a ceiling (a full row of "#" on top) so you can't fly off screen.
+## Keep chunks at most 8 rows tall so everything stays in view.
 ## Every row of a chunk must be the same length. One character = one 64 px tile.
 ## At 600 px/s the cube covers about 9.4 tiles per second.
 
@@ -88,6 +92,109 @@ const CHUNKS := {
 		"....vvvvvv............",
 		"..............^^......",
 	],
+
+	# --- Ship sections -------------------------------------------------------------
+	# All 8 rows tall: the top row is the ceiling, the rest is open air to fly in.
+	"ship_enter": [
+		"..##########",
+		"............",
+		"............",
+		"............",
+		"............",
+		"..S.........",
+		"..S.........",
+		"..S.........",
+	],
+	"ship_flat": [
+		"##########",
+		"..........",
+		"..........",
+		"..........",
+		"..........",
+		"..........",
+		"..........",
+		"..........",
+	],
+	"ship_low_wall": [
+		"##############",
+		"..............",
+		"..............",
+		"..............",
+		"......^.......",
+		"......#.......",
+		"......#.......",
+		"......#.......",
+	],
+	"ship_high_wall": [
+		"##############",
+		"......#.......",
+		"......#.......",
+		"......#.......",
+		"......v.......",
+		"..............",
+		"..............",
+		"..............",
+	],
+	"ship_zigzag": [
+		"####################",
+		"..............#.....",
+		"..............#.....",
+		"..............v.....",
+		"......^.............",
+		"......#.............",
+		"......#.............",
+		"......#.............",
+	],
+	"ship_tunnel": [
+		"######################",
+		"......########........",
+		"......########........",
+		"......................",
+		"......................",
+		"......................",
+		"......########........",
+		"......########........",
+	],
+	"ship_spike_floor": [
+		"####################",
+		"vvvvvvvvvvvvvvvvvvvv",
+		"....................",
+		"....................",
+		"....................",
+		"....................",
+		"....................",
+		"^^^^^^^^^^^^^^^^^^^^",
+	],
+	"ship_wave": [
+		"##########################",
+		"..........#####...........",
+		"..........#####...........",
+		"..........vvvvv...........",
+		"..........................",
+		"..........................",
+		"..........................",
+		"^^^^^^^^^^^^^^^^^^^^^^^^^^",
+	],
+	"ship_slalom": [
+		"##############################",
+		"...........#.............#....",
+		"...........#.............#....",
+		"....^......#......^......#....",
+		"....#......v......#......v....",
+		"....#.............#...........",
+		"....#.............#...........",
+		"....#.............#...........",
+	],
+	"ship_exit": [
+		"######......",
+		"....C.......",
+		"....C.......",
+		"....C.......",
+		"....C.......",
+		"....C.......",
+		"....C.......",
+		"....C.......",
+	],
 }
 
 const LEVELS := [
@@ -128,6 +235,20 @@ const LEVELS := [
 			"run", "spike3", "bridge_hard", "ceiling_spike", "climb", "spike3", "hop_chain",
 			"box_top_spike", "ceiling_spike", "stairs", "bridge_hard", "spike_pair", "box_spike",
 			"climb", "ceiling_spike", "double_box", "spike3", "bridge_hard", "run",
+		],
+	},
+	{
+		"name": "Sky Rider",
+		"difficulty": "Medium",
+		"music": "res://audio/level_4.wav",
+		"sky": Color(0.06, 0.1, 0.3),
+		"ground": Color(0.03, 0.04, 0.16),
+		"block": Color(0.75, 0.45, 1.0),
+		"chunks": [
+			"run", "spike", "box", "spike2", "pyramid", "spike_pair", "box_spike",
+			"ship_enter", "ship_flat", "ship_low_wall", "ship_high_wall", "ship_zigzag",
+			"ship_tunnel", "ship_spike_floor", "ship_wave", "ship_slalom", "ship_exit",
+			"run", "spike3", "stairs", "spike2", "hop_chain", "box_wide", "run",
 		],
 	},
 ]
