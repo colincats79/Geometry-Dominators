@@ -6,12 +6,14 @@ extends RefCounted
 ##   "."  empty
 ##   "#"  solid block you can land on (running into its side kills you)
 ##   "^"  spike pointing up (sits on the ground or on top of a block)
-##   "v"  spike hanging down (from the block above it)
+##   "v"  spike hanging down (from the block above it); ">" and "<" point right and left
+##   "/" "\"  slopes you can run up / down ("7" and "F" are the upside-down ones);
+##        the wave crashes on slopes and blocks
 ##   "o"  yellow orb (tap in mid-air to jump again)
 ##   "b"  blue orb (tap to flip gravity; needs something to land on above you!)
-##   "S"  ship portal, "C" cube portal. Stack the letter in a column to make the gate
+##   "S"  ship portal, "W" wave portal, "C" cube portal. Stack the letter in a column to make the gate
 ##        taller; one stacked column = one gate.
-## A ship portal makes a lane 9 tiles tall (roof and floor) around itself, so ship
+## A ship or wave portal makes a lane 9 tiles tall (roof and floor) around itself, so ship
 ## sections don't need a ceiling, though they can have one. The camera follows the cube
 ## up and down, so chunks can be tall.
 ## Every row of a chunk must be the same length. One character = one 64 px tile.
@@ -231,6 +233,90 @@ const CHUNKS := {
 		"...........#......................",
 		"...........#......................",
 	],
+	# --- Wave sections ----------------------------------------------------------------
+	# 9 rows tall: the wave portal's lane runs from the ground to the top row.
+	"wave_enter": [
+		"............",
+		"............",
+		"............",
+		"............",
+		"............",
+		"............",
+		"..W.........",
+		"..W.........",
+		"..W.........",
+	],
+	# Over a floor pillar, then under a ceiling pillar.
+	"wave_zig": [
+		"...........#....",
+		"...........#....",
+		"...........#....",
+		"...........#....",
+		"....^......v....",
+		"....#...........",
+		"....#...........",
+		"....#...........",
+		"....#...........",
+	],
+	# The same, much closer together and taller.
+	"wave_zig_tight": [
+		"......#...",
+		"......#...",
+		"......#...",
+		"..^...v...",
+		"..#.......",
+		"..#.......",
+		"..#.......",
+		"..#.......",
+		"..#.......",
+	],
+	# A tunnel with a spike on its floor and one hanging from its roof.
+	"wave_tunnel": [
+		"....############....",
+		"....############....",
+		"....############....",
+		".............v......",
+		"....................",
+		".........^..........",
+		"....############....",
+		"....############....",
+		"....############....",
+	],
+	# Spikes along the floor and the roof: no sliding allowed.
+	"wave_spikes": [
+		"..vvvvvvvvvvvvvvvv..",
+		"....................",
+		"....................",
+		"....................",
+		"....................",
+		"....................",
+		"....................",
+		"....................",
+		"..^^^^^^^^^^^^^^^^..",
+	],
+	# Blue orb flips the wave (holding now goes down), second one flips it back.
+	"wave_blue": [
+		"...............#........",
+		"...............#........",
+		"...............#........",
+		"...............#........",
+		"....b....^.....v....b...",
+		".........#..............",
+		".........#..............",
+		".........#..............",
+		".........#..............",
+	],
+	"wave_exit": [
+		"....C.......",
+		"....C.......",
+		"....C.......",
+		"....C.......",
+		"....C.......",
+		"....C.......",
+		"....C.......",
+		"....C.......",
+		"....C.......",
+	],
 	"ship_exit": [
 		"######......",
 		"....C.......",
@@ -308,6 +394,20 @@ const LEVELS := [
 			"run", "orb_pit", "spike2", "orb_tower", "spike", "orb_pit", "box", "flip_run",
 			"spike_pair", "ship_enter", "ship_flat", "ship_yellow", "ship_flip", "ship_zigzag",
 			"ship_exit", "run", "orb_pit", "spike3", "run",
+		],
+	},
+	{
+		"name": "Wave Rush",
+		"difficulty": "Hard",
+		"music": "res://audio/level_6.wav",
+		"sky": Color(0.03, 0.18, 0.28),
+		"ground": Color(0.01, 0.08, 0.13),
+		"block": Color(0.25, 0.9, 1.0),
+		"chunks": [
+			"run", "spike", "box", "spike2", "pyramid",
+			"wave_enter", "wave_zig", "wave_zig_tight", "wave_tunnel", "wave_zig", "wave_spikes",
+			"wave_zig_tight", "wave_blue", "wave_tunnel", "wave_zig_tight", "wave_exit",
+			"run", "spike3", "box_spike", "hop_chain", "spike_pair", "run",
 		],
 	},
 ]

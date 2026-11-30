@@ -1,17 +1,28 @@
 extends Area2D
-## A tall glowing gate. Passing through it turns the player into a ship (pink gate)
-## or back into a cube (green gate). Placed by main.gd from "S" / "C" in the level text.
+## A tall glowing gate. Passing through it switches the player's mode:
+## pink = ship ("S" in level text), cyan = wave ("W"), green = back to cube ("C").
+## Placed by main.gd.
 
 const SHIP_COLOR := Color(1, 0.35, 0.8)
 const CUBE_COLOR := Color(0.3, 1, 0.55)
+const WAVE_COLOR := Color(0.25, 0.9, 1)
 const WIDTH := 36.0
 
-## true = turns you into the ship, false = back into the cube.
-var to_ship := true
+## Which mode it gives you: player.gd's MODE_CUBE (0), MODE_SHIP (1) or MODE_WAVE (2).
+var to_mode := 1
 ## Height of the gate in pixels (set before adding it to the scene).
 var height := 192.0
 
 var _time := 0.0
+
+
+## The level-text letter for each mode.
+static func mode_for_letter(letter: String) -> int:
+	return {"C": 0, "S": 1, "W": 2}.get(letter, 0)
+
+
+static func color_for_mode(m: int) -> Color:
+	return [CUBE_COLOR, SHIP_COLOR, WAVE_COLOR][m]
 
 
 func _ready() -> void:
@@ -25,7 +36,7 @@ func _ready() -> void:
 
 func _on_body_entered(body: Node2D) -> void:
 	if body.has_method("set_mode"):
-		body.set_mode(body.MODE_SHIP if to_ship else body.MODE_CUBE, global_position.y)
+		body.set_mode(to_mode, global_position.y)
 
 
 func _process(delta: float) -> void:
@@ -34,7 +45,7 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
-	var color := SHIP_COLOR if to_ship else CUBE_COLOR
+	var color := color_for_mode(to_mode)
 	var rx := 24.0
 	var ry := height / 2.0
 	var ring := PackedVector2Array()

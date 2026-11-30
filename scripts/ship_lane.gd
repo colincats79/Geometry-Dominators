@@ -2,16 +2,16 @@ extends Node2D
 ## Draws the ship lane's roof and floor from where you entered the ship to where you
 ## turned back into a cube. main.gd tells it when those happen.
 
-const LINE := Color(1, 0.5, 0.9)
 const SHADE := Color(0, 0, 0, 0.35)
 const BAND := 800.0  # how far the shading reaches outside the lane
 
 var camera: Camera2D
-var _segments := []  # [start_x, end_x (INF while flying), top, bottom]
+var _segments := []  # [start_x, end_x (INF while flying), top, bottom, line colour]
 
 
-func start(x: float, top: float, bottom: float) -> void:
-	_segments.append([x, INF, top, bottom])
+## `color` is the colour of the portal that made the lane (pink ship, cyan wave).
+func start(x: float, top: float, bottom: float, color: Color) -> void:
+	_segments.append([x, INF, top, bottom, color.lightened(0.2)])
 
 
 func stop(x: float) -> void:
@@ -33,8 +33,9 @@ func _draw() -> void:
 			continue
 		var top: float = seg[2]
 		var bottom: float = seg[3]
+		var line: Color = seg[4]
 		draw_rect(Rect2(a, top - BAND, b - a, BAND), SHADE)
-		draw_rect(Rect2(a, top - 4, b - a, 4), LINE)
+		draw_rect(Rect2(a, top - 4, b - a, 4), line)
 		if bottom < 0.0:  # a lane resting on the ground just uses the ground
 			draw_rect(Rect2(a, bottom, b - a, minf(BAND, -bottom)), SHADE)
-			draw_rect(Rect2(a, bottom, b - a, 4), LINE)
+			draw_rect(Rect2(a, bottom, b - a, 4), line)

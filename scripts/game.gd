@@ -7,6 +7,8 @@ const MENU_SCENE := "res://scenes/menu.tscn"
 const LEVEL_SCENE := "res://scenes/main.tscn"
 const EDITOR_SCENE := "res://scenes/editor.tscn"
 const Skins := preload("res://scripts/skins.gd")
+## Every letter a level-maker square can hold (same letters as levels.gd).
+const LETTERS := ["#", "^", "v", ">", "<", "/", "\\", "7", "F", "S", "C", "W", "o", "b"]
 ## Empty columns after the last block / spike / portal before the finish line.
 const CUSTOM_END_GAP := 6
 
@@ -19,7 +21,7 @@ var save_enabled := true
 var selected_skin := 0
 
 ## The level you're building in the level maker: Vector2i(column, rows up from the
-## ground) -> "#", "^", "v", "S", "C", "o" or "b" (same letters as levels.gd).
+## ground) -> one of LETTERS.
 var custom_cells := {}
 ## True while playing the level-maker level (crashing / Esc go back to the editor).
 var playing_custom := false
@@ -120,7 +122,7 @@ func _load_custom() -> void:
 	if cfg.load(CUSTOM_PATH) != OK:
 		return
 	for item in cfg.get_value("level", "cells", []):
-		if item is Array and item.size() == 3 and str(item[2]) in ["#", "^", "v", "S", "C", "o", "b"]:
+		if item is Array and item.size() == 3 and str(item[2]) in LETTERS:
 			custom_cells[Vector2i(int(item[0]), int(item[1]))] = str(item[2])
 
 

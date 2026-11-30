@@ -9,6 +9,9 @@ const Portal := preload("res://scripts/portal.gd")
 const Orb := preload("res://scripts/orb.gd")
 const TILE := Levels.TILE
 const ShipLane := preload("res://scripts/ship_lane.gd")
+const SlopesScript := preload("res://scripts/slopes.gd")
+## Spike letters: which way it points (rotation) for each.
+const SPIKE_ANGLES := {"^": 0.0, ">": PI / 2.0, "v": PI, "<": -PI / 2.0}
 const CAMERA_LEAD := 350.0
 ## Lowest the camera goes (ground near the bottom of the screen).
 const CAMERA_GROUND_Y := -180.0
@@ -27,6 +30,7 @@ var _game_over := false
 var _completed := false
 var _camera_target_y := CAMERA_GROUND_Y
 var _lane: Node2D
+var _slopes: Node2D
 
 @onready var player: CharacterBody2D = $Player
 @onready var camera: Camera2D = $Camera2D
@@ -44,8 +48,14 @@ var _lane: Node2D
 
 func _ready() -> void:
 	level = Levels.CUSTOM_LEVEL if Game.playing_custom else Levels.LEVELS[Game.current_level]
+	_slopes = SlopesScript.new()
+	_slopes.name = "Slopes"
+	add_child(_slopes)
+	move_child(_slopes, blocks.get_index() + 1)
 	_apply_colors()
 	_build_level()
+	player.slope_cols = _slopes.cols
+	player.block_cols = blocks.cols
 	_start_x = player.position.x
 	camera.make_current()
 	_lane = ShipLane.new()
@@ -85,6 +95,7 @@ func _apply_colors() -> void:
 	$Background/Sky.color = level.sky
 	$Ground/Fill.color = level.ground
 	blocks.color = level.block
+	_slopes.color = level.block
 
 
 func _build_level() -> void:
@@ -104,17 +115,21 @@ func _build_level() -> void:
 						count += 1
 					blocks.add_run(Vector2(x, top_y), count)
 					c += count - 1
-				"^":
-					_add_spike(Vector2(x + TILE / 2.0, top_y + TILE), 0.0)
-				"v":
-					_add_spike(Vector2(x + TILE / 2.0, top_y), PI)
-				"S", "C":
+				"^", "v", ">", "<":
+					# The spike's base sits on the side of the square opposite its point.
+					var angle: float = SPIKE_ANGLES[line[c]]
+					var centre := Vector2(x + TILE / 2.0, top_y + TILE / 2.0)
+					_add_spike(centre - Vector2(0, -TILE / 2.0).rotated(angle), angle)
+				"/", "\\", "7", "F":
+					_slopes.add(x, top_y, line[c])
+				"S", "C", "W":
 					# One gate per vertical stack of the same letter; start at its top.
 					if r == 0 or rows[r - 1][c] != line[c]:
 						var n := 1
 						while r + n < height and rows[r + n][c] == line[c]:
 							n += 1
-						_add_portal(Vector2(x + TILE / 2.0, top_y + n * TILE / 2.0), n * TILE, line[c] == "S")
+						_add_portal(Vector2(x + TILE / 2.0, top_y + n * TILE / 2.0), n * TILE,
+							Portal.mode_for_letter(line[c]))
 				"o", "b":
 					var orb := Orb.new()
 					orb.kind = line[c]
@@ -132,11 +147,11 @@ func _add_spike(base_center: Vector2, angle: float) -> void:
 	spikes.add_child(spike)
 
 
-func _add_portal(center: Vector2, height_px: float, to_ship: bool) -> void:
+func _add_portal(center: Vector2, height_px: float, to_mode: int) -> void:
 	var portal := Portal.new()
 	portal.position = center
 	portal.height = height_px
-	portal.to_ship = to_ship
+	portal.to_mode = to_mode
 	portals.add_child(portal)
 
 
@@ -144,8 +159,8 @@ func _update_camera() -> void:
 	camera.position.x = player.position.x + CAMERA_LEAD
 	if player.is_dead:
 		return
-	if player.mode == player.MODE_SHIP:
-		# Lock onto the middle of the ship lane.
+	if player.mode != player.MODE_CUBE:
+		# Ship or wave: lock onto the middle of the lane.
 		_camera_target_y = (player.lane_top + player.lane_bottom) / 2.0
 	else:
 		# Only move when the cube gets near the top or bottom of the screen.
@@ -159,10 +174,9 @@ func _update_camera() -> void:
 
 
 func _on_player_mode_changed(new_mode: int, lane_top: float, lane_bottom: float) -> void:
-	if new_mode == player.MODE_SHIP:
-		_lane.start(player.position.x, lane_top, lane_bottom)
-	else:
-		_lane.stop(player.position.x)
+	_lane.stop(player.position.x)  # ends any lane we were in (e.g. ship straight to wave)
+	if new_mode != player.MODE_CUBE:
+		_lane.start(player.position.x, lane_top, lane_bottom, Portal.color_for_mode(new_mode))
 
 
 func _progress_percent() -> float:

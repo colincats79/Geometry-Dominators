@@ -1,12 +1,22 @@
 extends StaticBody2D
 ## Solid blocks you can land on. main.gd adds them from the level rows.
+## Blocks are on their own physics layer (BLOCK_LAYER) so the wave can fly through their
+## edges: it only crashes when its small inner hitbox touches one (see player.gd).
 
 const TILE := 64.0
+## Physics layer bit for blocks (the ground is on layer 1).
+const BLOCK_LAYER := 2
 
 var color := Color(0.35, 0.55, 1.0)
 ## Collision rectangles, one per horizontal run of blocks (used by the level checker too).
 var rects: Array[Rect2] = []
+## The same rectangles looked up by column (floor(x / 64)), for quick nearby checks.
+var cols := {}
 var _tiles: Array[Vector2] = []
+
+
+func _ready() -> void:
+	collision_layer = BLOCK_LAYER
 
 
 ## Adds `count` blocks in a row starting at `top_left`, as one smooth collision shape
@@ -14,6 +24,8 @@ var _tiles: Array[Vector2] = []
 func add_run(top_left: Vector2, count: int) -> void:
 	var rect := Rect2(top_left, Vector2(TILE * count, TILE))
 	rects.append(rect)
+	for c in range(floori(rect.position.x / TILE), floori((rect.end.x - 0.01) / TILE) + 1):
+		cols.get_or_add(c, []).append(rect)
 	var shape := RectangleShape2D.new()
 	shape.size = rect.size
 	var collision := CollisionShape2D.new()

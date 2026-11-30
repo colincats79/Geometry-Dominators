@@ -1,6 +1,6 @@
 extends Node2D
 ## Draws a 64x64 cube (centered on this node) in one of the skins from skins.gd,
-## or, with `ship` on, a little ship with the cube riding in it.
+## or (by `form`) a little ship with the cube riding in it, or a wave dart.
 ## Used for the player and for the previews in the cube picker.
 
 const Skins := preload("res://scripts/skins.gd")
@@ -15,10 +15,10 @@ var locked := false:
 	set(value):
 		locked = value
 		queue_redraw()
-## Draw the ship instead of the plain cube.
-var ship := false:
+## What to draw: 0 = cube, 1 = ship, 2 = wave (same numbers as player.gd's modes).
+var form := 0:
 	set(value):
-		ship = value
+		form = value
 		queue_redraw()
 
 
@@ -30,8 +30,11 @@ func _draw() -> void:
 		body = body.darkened(0.75)
 		detail = detail.darkened(0.75)
 
-	if ship:
+	if form == 1:
 		_draw_ship(s.pattern, body, detail)
+		return
+	if form == 2:
+		_draw_wave(body, detail)
 		return
 
 	_draw_cube(s.pattern, body, detail)
@@ -39,6 +42,16 @@ func _draw() -> void:
 		# Simple padlock.
 		draw_rect(Rect2(-12, -2, 24, 18), Color(0.85, 0.85, 0.9))
 		draw_arc(Vector2(0, -4), 8, PI, TAU, 12, Color(0.85, 0.85, 0.9), 4.0)
+
+
+## A small arrowhead dart pointing right (the node rotates it to 45 degrees).
+func _draw_wave(body: Color, detail: Color) -> void:
+	draw_colored_polygon(PackedVector2Array([
+		Vector2(24, 0), Vector2(-18, -19), Vector2(-9, 0), Vector2(-18, 19)]), DARK)
+	draw_colored_polygon(PackedVector2Array([
+		Vector2(17, 0), Vector2(-13, -13), Vector2(-5, 0), Vector2(-13, 13)]), body)
+	draw_colored_polygon(PackedVector2Array([
+		Vector2(8, 0), Vector2(-4, -5), Vector2(-1, 0), Vector2(-4, 5)]), detail)
 
 
 func _draw_ship(pattern: String, body: Color, detail: Color) -> void:
@@ -103,6 +116,13 @@ func _draw_cube(pattern: String, body: Color, detail: Color) -> void:
 		"star":
 			draw_colored_polygon(_star(22, 9), DARK)
 			draw_colored_polygon(_star(16, 6.5), detail)
+		"zigzag":
+			# Two wave trails zig-zagging across.
+			for y in [-9.0, 11.0]:
+				var zig := PackedVector2Array([Vector2(-26, y + 7), Vector2(-13, y - 7),
+					Vector2(0, y + 7), Vector2(13, y - 7), Vector2(26, y + 7)])
+				draw_polyline(zig, DARK, 10.0)
+				draw_polyline(zig, detail, 5.0)
 		"orbit":
 			# A glowing orb with a little moon circling it.
 			draw_arc(Vector2.ZERO, 17, 0, TAU, 32, DARK, 9.0)

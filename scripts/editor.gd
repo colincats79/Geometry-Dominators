@@ -5,12 +5,20 @@ extends Node2D
 ##
 ## Left click / drag: place     Right click / drag: erase
 ## A / D or wheel: scroll sideways     W / S or Shift + wheel: scroll up and down
-## Middle drag: scroll any way     1-8: pick a tool
+## Middle drag: scroll any way     1-9: pick a tool (0 picks a 10th, if there is one)
+## R or the Rotate button: turn spikes and slopes a quarter turn
 
 const Levels := preload("res://scripts/levels.gd")
 const Portal := preload("res://scripts/portal.gd")
 const Orb := preload("res://scripts/orb.gd")
 const PlayerScript := preload("res://scripts/player.gd")
+const SlopesScript := preload("res://scripts/slopes.gd")
+## The letter for each rotation (a quarter turn clockwise each), for tools that rotate.
+const ROTATIONS := {
+	"^": ["^", ">", "v", "<"],  # spike: up, right, down, left
+	"/": ["/", "\\", "F", "7"],  # slope: going up, going down, and the upside-down two
+}
+const SPIKE_ANGLES := {"^": 0.0, ">": PI / 2.0, "v": PI, "<": -PI / 2.0}
 const TILE := 64.0
 const ROWS := 30  # rows you can build in, counted up from the ground
 const MAX_COLUMNS := 1000
@@ -24,9 +32,10 @@ const SPIKE_FILL := Color(0.1, 0.1, 0.16)
 ## [letter, button text, hint]. The letters are the same as in levels.gd.
 const TOOLS := [
 	["#", "Block", "Solid block: land on top, don't hit the side"],
-	["^", "Spike", "Spike pointing up"],
-	["v", "Hanging spike", "Spike hanging down"],
+	["^", "Spike", "Spike. Press R (or Rotate) to point it another way"],
+	["/", "Slope", "Slope: cube and ship can run up it, the wave crashes. R rotates it"],
 	["S", "Ship portal", "Turns you into the ship. Stack them for a taller portal"],
+	["W", "Wave portal", "Turns you into the wave: hold to go up at 45 degrees, let go to go down"],
 	["C", "Cube portal", "Turns you back into the cube. Stack them for a taller portal"],
 	["o", "Yellow orb", "Tap jump while touching it to jump again (kicks the ship up)"],
 	["b", "Blue orb", "Tap jump while touching it to flip gravity. Give them a ceiling to land on!"],
@@ -34,6 +43,7 @@ const TOOLS := [
 ]
 
 var _tool := 0
+var _rotation := 0  # quarter turns clockwise, for spikes and slopes
 var _paint_button := MOUSE_BUTTON_NONE
 var _hover := Vector2i(-1, -1)
 var _clear_armed := false
@@ -93,6 +103,7 @@ func _build_ui() -> void:
 	length_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	length_label.add_theme_font_size_override("font_size", 18)
 	top_row.add_child(length_label)
+	top_row.add_child(_make_button("⟳ Rotate (R)", _rotate))
 	top_row.add_child(_make_button("▶ Play", _on_play))
 	clear_button = _make_button("Clear all", _on_clear)
 	top_row.add_child(clear_button)
@@ -112,11 +123,11 @@ func _build_ui() -> void:
 	bottom_col.add_child(tool_row)
 	var group := ButtonGroup.new()
 	for i in TOOLS.size():
-		var b := _make_button("%d  %s" % [i + 1, TOOLS[i][1]], _select_tool.bind(i))
+		var b := _make_button("%d  %s" % [(i + 1) % 10, TOOLS[i][1]], _select_tool.bind(i))
 		b.toggle_mode = true
 		b.button_group = group
-		b.custom_minimum_size.x = 130
-		b.add_theme_font_size_override("font_size", 15)
+		b.custom_minimum_size.x = 112
+		b.add_theme_font_size_override("font_size", 14)
 		tool_row.add_child(b)
 		_tool_buttons.append(b)
 	hint_label = Label.new()
@@ -148,6 +159,20 @@ func _select_tool(index: int) -> void:
 	_tool_buttons[index].button_pressed = true
 	hint_label.text = "%s   ·   Left click: place   ·   Right click: erase   ·   A/D or wheel: sideways   ·   W/S or Shift+wheel: up/down" % TOOLS[index][2]
 	queue_redraw()
+
+
+## Turn spikes and slopes a quarter turn clockwise.
+func _rotate() -> void:
+	_rotation = (_rotation + 1) % 4
+	queue_redraw()
+
+
+## The letter the current tool places, with the current rotation.
+func _tool_letter() -> String:
+	var letter: String = TOOLS[_tool][0]
+	if ROTATIONS.has(letter):
+		return ROTATIONS[letter][_rotation]
+	return letter
 
 
 func _update_length() -> void:
@@ -199,11 +224,14 @@ func _disarm_clear() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
-		var n: int = event.physical_keycode - KEY_1
+		# Keys 1-9 pick tools 1-9, and 0 picks the 10th.
+		var n: int = 9 if event.physical_keycode == KEY_0 else event.physical_keycode - KEY_1
 		if n >= 0 and n < TOOLS.size():
 			_select_tool(n)
 		elif event.physical_keycode == KEY_ESCAPE:
 			_on_back()
+		elif event.physical_keycode == KEY_R:
+			_rotate()
 	elif event is InputEventMouseButton:
 		match event.button_index:
 			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
@@ -265,7 +293,7 @@ func _cell_at(p: Vector2) -> Vector2i:
 func _paint(cell: Vector2i) -> void:
 	if cell.x < 0:
 		return
-	var letter: String = TOOLS[_tool][0]
+	var letter := _tool_letter()
 	var erase := _paint_button == MOUSE_BUTTON_RIGHT or letter == ""
 	if erase:
 		if not Game.custom_cells.erase(cell):
@@ -331,7 +359,7 @@ func _draw() -> void:
 
 	# Preview of what a click would do.
 	if _hover.x >= 0:
-		var letter: String = TOOLS[_tool][0]
+		var letter := _tool_letter()
 		var rect := _cell_rect(_hover)
 		if letter == "":
 			draw_rect(rect, Color(1, 0.3, 0.3, 0.9), false, 3.0)
@@ -340,43 +368,48 @@ func _draw() -> void:
 			draw_rect(rect, Color(1, 1, 1, 0.5), false, 2.0)
 
 
-## Shows where each ship lane's roof and floor will be: from a ship portal to the next
-## cube portal (or the finish), the same way the game works it out.
+## Shows where each ship / wave lane's roof and floor will be: from a ship or wave portal
+## until the mode changes again (or the finish), the same way the game works it out.
 func _draw_ship_lanes(left: float, right: float) -> void:
-	# Each stack of portal squares is one portal: [column, centre y, is ship portal].
+	# Each stack of portal squares is one portal: [column, centre y, mode it gives].
 	var portals := []
 	for cell: Vector2i in Game.custom_cells:
 		var letter: String = Game.custom_cells[cell]
-		if letter not in ["S", "C"] or Game.custom_cells.get(cell + Vector2i(0, 1), "") == letter:
+		if letter not in ["S", "C", "W"] or Game.custom_cells.get(cell + Vector2i(0, 1), "") == letter:
 			continue  # only start from the top square of each stack
 		var n := 1
 		while Game.custom_cells.get(cell - Vector2i(0, n), "") == letter:
 			n += 1
 		var top_y := -(cell.y + 1) * TILE
-		portals.append([cell.x, top_y + n * TILE / 2.0, letter == "S"])
+		portals.append([cell.x, top_y + n * TILE / 2.0, Portal.mode_for_letter(letter)])
 	portals.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 
-	var color := Color(1, 0.4, 0.85, 0.85)
-	var in_ship := false
+	var mode := 0  # starts as the cube
 	var lane := Vector2.ZERO
 	var start_x := 0.0
 	var finish_x := Levels.START_X + _level_width() * TILE
-	for p in portals + [[-1, 0.0, false]]:  # the extra entry closes a lane at the finish
+	for p in portals + [[-1, 0.0, -1]]:  # the extra entry closes a lane at the finish
+		var new_mode: int = p[2]
+		if new_mode == mode:
+			continue  # same mode: the game ignores this portal
 		var x: float = finish_x if p[0] < 0 else Levels.START_X + p[0] * TILE + TILE / 2.0
-		if p[2] and not in_ship:
-			in_ship = true
+		if mode != 0:
+			_draw_lane(mode, lane, maxf(start_x, left), minf(x, right))
+		mode = new_mode
+		if mode > 0:
 			lane = PlayerScript.lane_for_portal(p[1])
 			start_x = x
-		elif not p[2] and in_ship:
-			in_ship = false
-			var a := maxf(start_x, left)
-			var b := minf(x, right)
-			if a < b:
-				_dashed(Vector2(a, lane.x), Vector2(b, lane.x), color, 4.0)
-				if lane.y < 0.0:
-					_dashed(Vector2(a, lane.y), Vector2(b, lane.y), color, 4.0)
-				draw_string(font, Vector2(a + 8, lane.x + 20), "Ship roof", HORIZONTAL_ALIGNMENT_LEFT,
-					-1, 14, color)
+
+
+func _draw_lane(mode: int, lane: Vector2, a: float, b: float) -> void:
+	if a >= b:
+		return
+	var color := Color(Portal.color_for_mode(mode), 0.85)
+	_dashed(Vector2(a, lane.x), Vector2(b, lane.x), color, 4.0)
+	if lane.y < 0.0:
+		_dashed(Vector2(a, lane.y), Vector2(b, lane.y), color, 4.0)
+	draw_string(font, Vector2(a + 8, lane.x + 20), "Ship roof" if mode == 1 else "Wave roof",
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 14, color)
 
 
 func _cell_rect(cell: Vector2i) -> Rect2:
@@ -390,14 +423,19 @@ func _draw_piece(cell: Vector2i, letter: String, alpha: float) -> void:
 			draw_rect(r, Color(OUTLINE, alpha))
 			draw_rect(r.grow(-3), Color(_block_color.darkened(0.55), alpha))
 			draw_rect(r.grow(-16), Color(_block_color, alpha))
-		"^", "v":
-			var base_y := r.end.y if letter == "^" else r.position.y
-			var dir := -1.0 if letter == "^" else 1.0
-			var cx := r.get_center().x
-			draw_colored_polygon(PackedVector2Array([Vector2(cx - 32, base_y),
-				Vector2(cx, base_y + dir * 64), Vector2(cx + 32, base_y)]), Color(OUTLINE, alpha))
-			draw_colored_polygon(PackedVector2Array([Vector2(cx - 25, base_y + dir * 3),
-				Vector2(cx, base_y + dir * 53), Vector2(cx + 25, base_y + dir * 3)]), Color(SPIKE_FILL, alpha))
+		"^", "v", ">", "<":
+			# Drawn pointing up, then turned to face the right way.
+			var angle: float = SPIKE_ANGLES[letter]
+			var c := r.get_center()
+			var outer := PackedVector2Array([Vector2(-32, 32), Vector2(0, -32), Vector2(32, 32)])
+			var inner := PackedVector2Array([Vector2(-25, 29), Vector2(0, -21), Vector2(25, 29)])
+			for i in 3:
+				outer[i] = c + outer[i].rotated(angle)
+				inner[i] = c + inner[i].rotated(angle)
+			draw_colored_polygon(outer, Color(OUTLINE, alpha))
+			draw_colored_polygon(inner, Color(SPIKE_FILL, alpha))
+		"/", "\\", "7", "F":
+			SlopesScript.draw_slope(self, [r.position.x, r.position.y, letter], _block_color, alpha)
 		"o", "b":
 			var color := Orb.YELLOW if letter == "o" else Orb.BLUE
 			var c := r.get_center()
@@ -409,9 +447,9 @@ func _draw_piece(cell: Vector2i, letter: String, alpha: float) -> void:
 				var dark := Color(color.darkened(0.6), alpha)
 				draw_colored_polygon(PackedVector2Array([c + Vector2(-6, -3), c + Vector2(0, -11), c + Vector2(6, -3)]), dark)
 				draw_colored_polygon(PackedVector2Array([c + Vector2(-6, 3), c + Vector2(0, 11), c + Vector2(6, 3)]), dark)
-		"S", "C":
+		"S", "C", "W":
 			# Each square is drawn as a slice of the gate, so stacked squares join up.
-			var color := Portal.SHIP_COLOR if letter == "S" else Portal.CUBE_COLOR
+			var color := Portal.color_for_mode(Portal.mode_for_letter(letter))
 			var above: bool = Game.custom_cells.get(cell + Vector2i(0, 1), "") == letter and alpha >= 1.0
 			var below: bool = Game.custom_cells.get(cell - Vector2i(0, 1), "") == letter and alpha >= 1.0
 			var cap_top := 0.0 if above else 14.0

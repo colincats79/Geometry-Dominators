@@ -58,8 +58,8 @@ func _make_level_button(index: int) -> Button:
 	var best := Game.best_progress(index)
 	var status := "★ Complete" if best >= 100 else "Best %d%%" % best
 	var button := Button.new()
-	button.custom_minimum_size = Vector2(560, 50)
-	button.add_theme_font_size_override("font_size", 21)
+	button.custom_minimum_size = Vector2(560, 44)
+	button.add_theme_font_size_override("font_size", 20)
 	button.text = "%d. %s   ·   %s  ·  %d sec  ·  %s" % [
 		index + 1, lv.name, lv.difficulty, roundi(Levels.length_seconds(index)), status
 	]

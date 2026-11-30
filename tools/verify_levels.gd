@@ -3,8 +3,8 @@ extends SceneTree
 ## It predicts the player's motion with a small copy of the physics.
 ##   Cube: whenever a jump (or an orb tap) is needed, it presses in the middle of the
 ##         safe window.
-##   Ship: every frame it picks hold / let go so that some way through the next
-##         1.5 seconds still exists (with a little extra room around spikes).
+##   Ship and wave: every frame it picks hold / let go so that some way through the next
+##         second or so still exists (with a little extra room around spikes).
 ## Your saved progress is not touched.
 ##
 ## Run from the project folder:
@@ -13,31 +13,23 @@ extends SceneTree
 const Levels := preload("res://scripts/levels.gd")
 const OrbScript := preload("res://scripts/orb.gd")
 const DT := 1.0 / 60.0
-const HALF := 31.0  # half the player's outer hitbox; must match player.gd HALF
 const HORIZON := 150  # frames to look ahead as the cube (2.5 s)
-const SHIP_HORIZON := 90  # frames to look ahead as the ship (1.5 s)
-const SHIP_CHOICE_EVERY := 4  # the planner may change hold / let go every this many frames
-const SHIP_SPIKE_MARGIN := 4.0  # planned ship paths keep this far from spikes
+const FLY_HORIZON := {1: 90, 2: 60}  # frames to look ahead as the ship / wave
+const CHOICE_EVERY := {1: 4, 2: 2}  # ship / wave may change hold / let go this often
+const FLY_SPIKE_MARGIN := 4.0  # planned ship and wave paths keep this far from spikes
 const ORB_MARGIN := 3.0  # only count on touching an orb when well inside its reach
+const CORNER_SAFETY := 3.0  # plans never rely on a hair-thin corner push-out
+const WAVE_SAFETY := 2.0  # same idea for the wave's inner hitbox
 const GROUND := Rect2(-100000, 0, 1000000, 800)
 
 # State of the player used everywhere below:
 #   [x, y, velocity_y, on_floor, mode, jump_held, gravity_dir, used_orbs_bitmask,
-#    orb_buffer_armed, ship_lane_top]
+#    orb_buffer_armed, lane_top]
 
-# Read from player.gd once the game is running (it uses the Game autoload).
-var speed: float
-var gravity: float
-var jump_v: float
-var corner: float
-var push_clearance: float
-var ship_physics: GDScript  # player.gd, for its ship_velocity()
-var mode_ship: int
+# player.gd, for its constants and physics helpers. Loaded once the game is running,
+# because it uses the Game autoload (preloading it here fails to compile).
+var P: GDScript
 var lane_height: float
-var sky_limit: float
-var ship_orb_boost: float
-var blue_push: float
-var ship_blue_push: float
 
 var main: Node = null
 var player: CharacterBody2D = null
@@ -48,9 +40,10 @@ var failures := 0
 var finish_x := 0.0
 var rect_cols := {}
 var tri_cols := {}
-var portal_list := []  # [Rect2, to_ship]
+var portal_list := []  # [Rect2, mode it gives]
 var orb_list := []  # [center, kind]
 var orb_nodes := []
+var slope_cols := {}  # slope tiles by column (from the level's Slopes node)
 var memo := {}
 var game: Node
 
@@ -58,21 +51,8 @@ var game: Node
 func _initialize() -> void:
 	game = root.get_node("Game")
 	game.save_enabled = false
-	var p: GDScript = load("res://scripts/player.gd")
-	assert(is_equal_approx(p.HALF, HALF), "verify_levels.gd HALF must match player.gd")
-	push_clearance = p.PUSH_CLEARANCE
-	speed = p.SPEED
-	gravity = p.GRAVITY
-	jump_v = p.JUMP_VELOCITY
-	# A bit less forgiving than the game, so plans never rely on a hair-thin corner bump.
-	corner = p.CORNER_FORGIVENESS - 3.0
-	ship_physics = p
-	mode_ship = p.MODE_SHIP
-	lane_height = p.SHIP_LANE_TILES * 64.0
-	sky_limit = p.SKY_LIMIT
-	ship_orb_boost = p.SHIP_ORB_BOOST
-	blue_push = p.BLUE_ORB_PUSH
-	ship_blue_push = p.SHIP_BLUE_PUSH
+	P = load("res://scripts/player.gd")
+	lane_height = P.SHIP_LANE_TILES * 64.0
 	_load_level(0)
 
 
@@ -143,7 +123,8 @@ func _collect_geometry() -> void:
 			orb_nodes.append(node)
 		else:
 			var size := Vector2(node.WIDTH, node.height)
-			portal_list.append([Rect2(node.position - size / 2.0, size), node.to_ship])
+			portal_list.append([Rect2(node.position - size / 2.0, size), node.to_mode])
+	slope_cols = main.get_node("Slopes").cols
 	finish_x = main.get_node("Finish").position.x
 
 
@@ -164,28 +145,30 @@ func _drive() -> void:
 	for i in orb_nodes.size():
 		if orb_nodes[i].used:
 			mask |= 1 << i
-	var s := [player.position.x, player.position.y, player.velocity.y, player.is_on_floor(),
+	var s := [player.position.x, player.position.y, player.velocity.y,
+		player.is_on_floor() or player._on_slope,
 		player.mode, Input.is_action_pressed("jump"), player.gravity_dir, mask, player._buffer_armed,
 		player.lane_top]
-	if player.mode == mode_ship:
-		_drive_ship(s)
-	else:
+	if player.mode == P.MODE_CUBE:
 		_drive_cube(s)
+	else:
+		_drive_flyer(s)
 
 
-func _drive_ship(s: Array) -> void:
+## Ship or wave: keep doing what we're doing if that still has a way through, else switch.
+func _drive_flyer(s: Array) -> void:
 	scheduled_frame = -1
 	var keep: bool = s[5]
 	for choice in [keep, not keep]:
-		if _survives(_step(s, choice), SHIP_HORIZON):
+		if _survives(_step(s, choice), FLY_HORIZON[s[4]]):
 			_set_jump(choice)
 			return
 	_set_jump(false)  # no way out found; let it crash so the failure is reported
 
 
-## Can pressing jump right now do anything? (On the floor, or touching an unused orb.)
+## Can pressing jump right now do anything as the cube? (On the floor, or at an unused orb.)
 func _can_act(s: Array) -> bool:
-	return s[3] or _orb_at(s[0], s[1], s[7]) >= 0
+	return s[3] or _orb_at(s[0], s[1], s[7], s[4]) >= 0
 
 
 func _drive_cube(s: Array) -> void:
@@ -211,7 +194,7 @@ func _drive_cube(s: Array) -> void:
 	var window := 1
 	while window < 40:
 		waiting = _step(waiting, false)
-		if waiting.is_empty() or not _can_act(waiting) or waiting[4] == mode_ship:
+		if waiting.is_empty() or not _can_act(waiting) or waiting[4] != P.MODE_CUBE:
 			break
 		if not _survives(_step(waiting, true), HORIZON):
 			break
@@ -241,20 +224,20 @@ func _search(s: Array, frames: int) -> bool:
 			return false
 		if f <= 0 or st[0] >= finish_x:
 			return true
-		var ship: bool = st[4] == mode_ship
-		# The cube only has a choice on the floor or at an orb; the ship every few frames.
-		var branch: bool = (f % SHIP_CHOICE_EVERY == 0) if ship else _can_act(st)
+		var flying: bool = st[4] != P.MODE_CUBE
+		# The cube only has a choice on the floor or at an orb; ship / wave every few frames.
+		var branch: bool = (f % CHOICE_EVERY[st[4]] == 0) if flying else _can_act(st)
 		if branch:
-			var key := [roundi(st[0]), roundi(st[1] / (3.0 if ship else 1.0)),
-				roundi(st[2] / (40.0 if ship else 20.0)), st[4], st[6], st[7], st[8]]
+			var key := [roundi(st[0]), roundi(st[1] / (3.0 if flying else 1.0)),
+				roundi(st[2] / (40.0 if flying else 20.0)), st[4], st[6], st[7], st[8]]
 			if memo.has(key):
 				return false
-			var first: bool = st[5] if ship else false
+			var first: bool = st[5] if flying else false
 			if _search(_step(st, first), f - 1) or _search(_step(st, not first), f - 1):
 				return true
 			memo[key] = true
 			return false
-		st = _step(st, st[5] if ship else false)
+		st = _step(st, st[5] if flying else false)
 		f -= 1
 	return false
 
@@ -268,36 +251,47 @@ func _step(s: Array, jump: bool) -> Array:
 	var mode: int = s[4]
 	var g: float = s[6]
 	var mask: int = s[7]
-	var ship := mode == mode_ship
+	var ship: bool = mode == P.MODE_SHIP
+	var wave: bool = mode == P.MODE_WAVE
+	var half: float = P.half_for(mode)
+	var corner: float = P.forgiveness_for(mode) - CORNER_SAFETY
 	var vy: float
 	if ship:
-		vy = ship_physics.ship_velocity(s[2], jump, DT, g)
+		vy = P.ship_velocity(s[2], jump, DT, g)
+	elif wave:
+		vy = P.wave_velocity(jump, g)
 	else:
-		vy = s[2] + gravity * g * DT
+		vy = s[2] + P.GRAVITY * g * DT
 
 	# Orbs touched at the current position (the game learns about overlaps one frame late).
-	var used_orb := false
 	# A fresh press, or (cube only) a buffer: clicked in mid-air and still holding.
+	var used_orb := false
 	var tapped: bool = jump and not s[5]
 	var armed := false
-	if not ship:
+	if mode == P.MODE_CUBE:
 		armed = (s[8] or (tapped and not s[3])) and jump and not s[3]
 	if tapped or armed:
-		var i := _orb_at(x, y, mask)
+		var i := _orb_at(x, y, mask, mode)
 		if i >= 0:
 			used_orb = true
 			armed = false
 			mask |= 1 << i
 			if orb_list[i][1] == "o":
-				vy = -ship_orb_boost * g if ship else jump_v * g
+				vy = -P.SHIP_ORB_BOOST * g if ship else P.JUMP_VELOCITY * g
 			else:
 				g = -g
-				vy = (ship_blue_push if ship else blue_push) * g
-	if not ship and not used_orb and s[3] and jump:
-		vy = jump_v * g
+				if wave:
+					vy = P.wave_velocity(true, g)
+				else:
+					vy = (P.SHIP_BLUE_PUSH if ship else P.BLUE_ORB_PUSH) * g
+	if mode == P.MODE_CUBE and not used_orb and s[3] and jump:
+		vy = P.JUMP_VELOCITY * g
 
-	var dx := speed * DT
+	var dx: float = P.SPEED * DT
 	var dy := vy * DT
+	if not wave and s[3]:
+		# On the ground or a slope: follow any slope we're about to be on (as the game does).
+		dy = P.slope_move(Vector2(x, y), vy, DT, half, g, P.slopes_near(slope_cols, x + dx, half), corner)
 	var on_floor := false
 
 	for _i in 3:
@@ -306,13 +300,14 @@ func _step(s: Array, jump: bool) -> Array:
 		var best_t := 2.0
 		var best_hit := 0  # 1 wall, 2 landed going down, 3 hit going up
 		var best_rect := Rect2()
-		var cands: Array = _rects_near(x - HALF - 2.0, x + dx + HALF + 2.0)
+		# Blocks don't push the wave (only the ground does); its inner hitbox is checked below.
+		var cands: Array = [] if wave else _rects_near(x - half - 2.0, x + dx + half + 2.0)
 		cands.append(GROUND)
 		for r: Rect2 in cands:
-			var l := r.position.x - HALF
-			var rr := r.end.x + HALF
-			var top := r.position.y - HALF
-			var bot := r.end.y + HALF
+			var l := r.position.x - half
+			var rr := r.end.x + half
+			var top := r.position.y - half
+			var bot := r.end.y + half
 			var tx0: float
 			var tx1: float
 			if dx > 0.0:
@@ -357,17 +352,17 @@ func _step(s: Array, jump: bool) -> Array:
 			# whether only the outer hitbox clipped the block: if so it pushes out above
 			# or below by exactly enough (the shorter way first), else it's a crash.
 			var slid_y := y + dy * (1.0 - best_t)
-			var up_amt := slid_y + HALF - best_rect.position.y
-			var down_amt := best_rect.end.y - (slid_y - HALF)
+			var up_amt := slid_y + half - best_rect.position.y
+			var down_amt := best_rect.end.y - (slid_y - half)
 			var options := []
 			if up_amt <= corner:
-				options.append([up_amt, best_rect.position.y - HALF - push_clearance])
+				options.append([up_amt, best_rect.position.y - half - P.PUSH_CLEARANCE])
 			if down_amt <= corner:
-				options.append([down_amt, best_rect.end.y + HALF + push_clearance])
+				options.append([down_amt, best_rect.end.y + half + P.PUSH_CLEARANCE])
 			options.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 			var saved := false
 			for opt in options:
-				if _box_free(x + 4.0, opt[1]):
+				if _box_free(x + 4.0, opt[1], half):
 					# Speed is kept if the push goes the way we're moving, else stopped.
 					if vy * (opt[1] - slid_y) <= 0.0:
 						vy = 0.0
@@ -384,19 +379,35 @@ func _step(s: Array, jump: bool) -> Array:
 		dx *= 1.0 - best_t
 		dy = 0.0
 
+	# Slopes (the same code the game uses).
+	var slopes: Array = P.slopes_near(slope_cols, x, half)
+	if wave:
+		# Crashes when its small inner hitbox touches a block or slope (a little bigger
+		# here, so plans never rely on a hair-thin miss).
+		var inner: float = P.WAVE_INNER_HALF + WAVE_SAFETY
+		if P.wave_hits_block(x, y, inner, rect_cols) or P.wave_hits_slope(x, y, inner, slopes):
+			return []
+	elif not slopes.is_empty():
+		var sr: Array = P.resolve_slopes(x, y, s[0], s[1], vy, half, g, slopes, s[3], corner)
+		if sr[3]:
+			return []
+		y = sr[0]
+		vy = sr[1]
+		on_floor = on_floor or sr[2]
+
 	var lane_top: float = s[9]
-	if ship:
-		if y < lane_top + HALF:
-			y = lane_top + HALF
+	if mode != P.MODE_CUBE:
+		if y < lane_top + half:
+			y = lane_top + half
 			vy = maxf(vy, 0.0)
-		elif y > lane_top + lane_height - HALF:
-			y = lane_top + lane_height - HALF
+		elif y > lane_top + lane_height - half:
+			y = lane_top + lane_height - half
 			vy = minf(vy, 0.0)
-	if y < sky_limit:
+	if y < P.SKY_LIMIT:
 		return []
 
-	var m := SHIP_SPIKE_MARGIN if ship else 0.0
-	var h := HALF + m
+	var m: float = FLY_SPIKE_MARGIN if mode != P.MODE_CUBE else 0.0
+	var h := half + m
 	var box := PackedVector2Array([
 		Vector2(x - h, y - h), Vector2(x + h, y - h),
 		Vector2(x + h, y + h), Vector2(x - h, y + h)])
@@ -406,34 +417,40 @@ func _step(s: Array, jump: bool) -> Array:
 				return []
 
 	# Portals switch the mode from the next frame on.
-	var body := Rect2(x - HALF, y - HALF, HALF * 2.0, HALF * 2.0)
+	var body := Rect2(x - half, y - half, half * 2.0, half * 2.0)
 	for p in portal_list:
 		if body.intersects(p[0]):
-			var new_mode: int = mode_ship if p[1] else 0
-			if new_mode != mode and new_mode == mode_ship:
-				vy *= 0.5
-				lane_top = ship_physics.lane_for_portal(p[0].get_center().y).x
+			var new_mode: int = p[1]
+			if new_mode != mode:
+				if new_mode == P.MODE_SHIP:
+					vy *= 0.5
+				if new_mode != P.MODE_CUBE:
+					lane_top = P.lane_for_portal(p[0].get_center().y).x
 			mode = new_mode
 	return [x, y, vy, on_floor, mode, jump, g, mask, armed, lane_top]
 
 
-## Index of an unused orb the player (centred at x, y) is touching, or -1.
-func _orb_at(x: float, y: float, mask: int) -> int:
+## Index of an unused orb the player (centred at x, y, in `mode`) can use, or -1.
+## The wave ignores yellow orbs.
+func _orb_at(x: float, y: float, mask: int, mode: int) -> int:
 	var reach := OrbScript.RADIUS - ORB_MARGIN
+	var half: float = P.half_for(mode)
 	for i in orb_list.size():
 		if mask & (1 << i):
 			continue
+		if mode == P.MODE_WAVE and orb_list[i][1] == "o":
+			continue
 		var c: Vector2 = orb_list[i][0]
-		var nearest := Vector2(clampf(c.x, x - HALF, x + HALF), clampf(c.y, y - HALF, y + HALF))
+		var nearest := Vector2(clampf(c.x, x - half, x + half), clampf(c.y, y - half, y + half))
 		if nearest.distance_squared_to(c) < reach * reach:
 			return i
 	return -1
 
 
-## True if the player's box centred here doesn't overlap any block (touching is fine).
-func _box_free(x: float, y: float) -> bool:
-	var box := Rect2(x - HALF + 0.5, y - HALF + 0.5, HALF * 2.0 - 1.0, HALF * 2.0 - 1.0)
-	for r: Rect2 in _rects_near(x - HALF, x + HALF):
+## True if a player box (half size `half`) centred here doesn't overlap any block.
+func _box_free(x: float, y: float, half: float) -> bool:
+	var box := Rect2(x - half + 0.5, y - half + 0.5, half * 2.0 - 1.0, half * 2.0 - 1.0)
+	for r: Rect2 in _rects_near(x - half, x + half):
 		if box.intersects(r):
 			return false
 	return not box.intersects(GROUND)

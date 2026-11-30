@@ -1,7 +1,7 @@
 extends RefCounted
 ## The cubes you can play as.
 ## unlock_level = -1 means free; otherwise beat that level (0 = level 1) to unlock it.
-## pattern is one of: square, face, diamond, stripes, ring, cross, flame, star, orbit (drawn in cube_art.gd).
+## pattern is one of: square, face, diamond, stripes, ring, cross, flame, star, orbit, zigzag (drawn in cube_art.gd).
 
 const SKINS := [
 	{"name": "Classic", "body": Color(1, 0.78, 0.2), "detail": Color(0.2, 0.85, 1),
@@ -22,4 +22,6 @@ const SKINS := [
 		"pattern": "star", "unlock_level": 3},
 	{"name": "Orbit", "body": Color(0.15, 0.35, 0.9), "detail": Color(1, 0.85, 0.2),
 		"pattern": "orbit", "unlock_level": 4},
+	{"name": "Tidal", "body": Color(0.05, 0.6, 0.7), "detail": Color(0.85, 1, 1),
+		"pattern": "zigzag", "unlock_level": 5},
 ]
