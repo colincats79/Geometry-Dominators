@@ -76,6 +76,10 @@ const ORB_BLUE := "b"
 const SHIP_ORB_BOOST := 760.0  # ship's speed (away from gravity) after a yellow orb
 const BLUE_ORB_PUSH := 300.0  # cube's speed toward the new gravity after a blue orb
 const SHIP_BLUE_PUSH := 200.0
+## Yellow pad: this many times a normal jump's speed (about 40% higher, 18% farther).
+const PAD_BOOST := 1.18
+## Speed toward the new gravity when a gravity portal flips you.
+const GRAVITY_PORTAL_PUSH := 150.0
 
 ## How many physics frames the trail behind the player lasts (the wave's is longer).
 const TRAIL_LENGTH := 14
@@ -99,9 +103,16 @@ var _buffer_armed := false  # cube clicked in mid-air and is still holding
 var _half := HALF
 var _forgiveness := CORNER_FORGIVENESS
 var _on_slope := false
+## A pad or gravity portal just launched / flipped us: don't count as on the floor this
+## frame (or holding jump would replace the launch with a normal jump).
+var _launched := false
 ## Slope tiles and block rectangles in the level, by column (set by main.gd).
 var slope_cols := {}
 var block_cols := {}
+## Pads and gravity portals in the level (set by main.gd); we check for touching them
+## ourselves each frame so they act at exactly the right moment.
+var pads: Array = []
+var gravity_portals: Array = []
 
 @onready var visual: Node2D = $Visual
 @onready var explosion: CPUParticles2D = $Explosion
@@ -211,7 +222,8 @@ func _physics_process(delta: float) -> void:
 	# orb you touch fires straight away. Only a click made in the air counts (holding on
 	# from a ground jump doesn't), and each buffer is used up by one orb.
 	# (The ship and wave hold to fly, so they always need a fresh tap.)
-	var grounded := is_on_floor() or _on_slope
+	var grounded := (is_on_floor() or _on_slope) and not _launched
+	_launched = false
 	if mode == MODE_CUBE:
 		_buffer_armed = (_buffer_armed or (tapped and not grounded)) and holding and not grounded
 	else:
@@ -287,7 +299,19 @@ func _physics_process(delta: float) -> void:
 	if is_on_wall() and not _try_corner_save():
 		die()
 		return
+	_touch_pads_and_portals()
 	_update_trail()
+
+
+## Gravity portals and pads we're touching now take effect for the next move.
+func _touch_pads_and_portals() -> void:
+	var box := Rect2(position - Vector2.ONE * _half, Vector2.ONE * _half * 2.0)
+	for portal in gravity_portals:
+		if box.intersects(portal.rect()):
+			set_gravity_portal(float(portal.sets_gravity))
+	for pad in pads:
+		if not pad.used and box.intersects(pad.rect()) and hit_pad(pad):
+			pad.fire()
 
 
 ## The ship's new vertical speed after one frame (also used by tools/verify_levels.gd).
@@ -480,6 +504,34 @@ func _use_orb() -> bool:
 				velocity.y = (SHIP_BLUE_PUSH if mode == MODE_SHIP else BLUE_ORB_PUSH) * gravity_dir
 		return true
 	return false
+
+
+## Called by a pad as soon as we touch it. Returns false if it doesn't affect us
+## (a yellow pad and the wave), so the pad stays unused.
+func hit_pad(pad: Node) -> bool:
+	if is_dead:
+		return false
+	if pad.is_yellow_letter(pad.kind):
+		if mode == MODE_WAVE:
+			return false
+		velocity.y = (-SHIP_ORB_BOOST if mode == MODE_SHIP else JUMP_VELOCITY * PAD_BOOST) * gravity_dir
+	else:
+		set_gravity(-gravity_dir)
+		if mode != MODE_WAVE:
+			velocity.y = (SHIP_BLUE_PUSH if mode == MODE_SHIP else BLUE_ORB_PUSH) * gravity_dir
+	_launched = true
+	return true
+
+
+## Called by a gravity portal: 1 = make gravity normal, -1 = turn it upside down.
+## Does nothing if gravity already points that way.
+func set_gravity_portal(dir: float) -> void:
+	if is_dead or dir == gravity_dir:
+		return
+	set_gravity(dir)
+	if mode != MODE_WAVE:
+		velocity.y = GRAVITY_PORTAL_PUSH * dir
+	_launched = true
 
 
 func set_gravity(dir: float) -> void:

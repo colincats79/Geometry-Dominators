@@ -11,7 +11,10 @@ extends RefCounted
 ##        the wave crashes on slopes and blocks
 ##   "o"  yellow orb (tap in mid-air to jump again)
 ##   "b"  blue orb (tap to flip gravity; needs something to land on above you!)
-##   "S"  ship portal, "W" wave portal, "C" cube portal. Stack the letter in a column to make the gate
+##   "j"  yellow jump pad (on the floor; "J" on a ceiling): fires on touch, a bigger jump
+##   "g"  blue jump pad (on the floor; "G" on a ceiling): flips gravity on touch
+##   "S"  ship portal, "W" wave portal, "C" cube portal.
+##   "U"  yellow gravity portal: upside down; "N" blue gravity portal: back to normal. Stack the letter in a column to make the gate
 ##        taller; one stacked column = one gate.
 ## A ship or wave portal makes a lane 9 tiles tall (roof and floor) around itself, so ship
 ## sections don't need a ceiling, though they can have one. The camera follows the cube
@@ -117,6 +120,53 @@ const CHUNKS := {
 		".....................................b......",
 		"......b.....................................",
 		".........^^^^^^^.......^^^^^^...............",
+	],
+
+	# --- Pads and gravity portals -------------------------------------------------------
+	# A yellow pad launches you over a pit too wide to jump.
+	"pad_jump": [
+		"....j^^^^^.......",
+	],
+	# Blue pad flips you onto the ceiling; jump the hanging spikes; a blue pad on the
+	# ceiling flips you back down.
+	"pad_flip": [
+		"....##############################..",
+		"............vv...........G..........",
+		"....................................",
+		"....................................",
+		".....g...^^^^^^^^^^^^^^.............",
+	],
+	# Yellow portal: upside down. A second yellow one does nothing (already flipped).
+	# Blue portal: back to normal.
+	"grav_portals": [
+		"...########################.",
+		"............U.......N.......",
+		"...U........U.......N.......",
+		"...U........U.......N.......",
+		"...U....^^^^^^^^^^..........",
+	],
+	# Ship flipped by a yellow portal (holding now pushes down), then set right by a blue one.
+	"ship_grav": [
+		"##############################",
+		"..................#...........",
+		"..................#......N....",
+		"...U..............#......N....",
+		"...U......^.......v......N....",
+		"...U......#..............N....",
+		"...U......#..............N....",
+		"..........#...................",
+	],
+	# Wave flipped by a full-height yellow portal, then set right by a blue one.
+	"wave_grav": [
+		"....U..........#....N...",
+		"....U..........#....N...",
+		"....U..........#....N...",
+		"....U..........#....N...",
+		"....U...^......v....N...",
+		"....U...#...........N...",
+		"....U...#...........N...",
+		"....U...#...........N...",
+		"....U...#...........N...",
 	],
 
 	# --- Ship sections -------------------------------------------------------------
@@ -408,6 +458,20 @@ const LEVELS := [
 			"wave_enter", "wave_zig", "wave_zig_tight", "wave_tunnel", "wave_zig", "wave_spikes",
 			"wave_zig_tight", "wave_blue", "wave_tunnel", "wave_zig_tight", "wave_exit",
 			"run", "spike3", "box_spike", "hop_chain", "spike_pair", "run",
+		],
+	},
+	{
+		"name": "Flip Side",
+		"difficulty": "Hard",
+		"music": "res://audio/level_7.wav",
+		"sky": Color(0.24, 0.1, 0.2),
+		"ground": Color(0.11, 0.04, 0.1),
+		"block": Color(1.0, 0.8, 0.3),
+		"chunks": [
+			"run", "spike", "pad_jump", "spike2", "pad_flip", "box", "grav_portals", "spike_pair",
+			"ship_enter", "ship_flat", "ship_grav", "ship_exit",
+			"run", "wave_enter", "wave_zig", "wave_grav", "wave_exit",
+			"run", "pad_jump", "spike3", "run",
 		],
 	},
 ]

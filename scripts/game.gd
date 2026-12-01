@@ -8,7 +8,8 @@ const LEVEL_SCENE := "res://scenes/main.tscn"
 const EDITOR_SCENE := "res://scenes/editor.tscn"
 const Skins := preload("res://scripts/skins.gd")
 ## Every letter a level-maker square can hold (same letters as levels.gd).
-const LETTERS := ["#", "^", "v", ">", "<", "/", "\\", "7", "F", "S", "C", "W", "o", "b"]
+const LETTERS := ["#", "^", "v", ">", "<", "/", "\\", "7", "F", "S", "C", "W", "U", "N",
+	"o", "b", "j", "J", "g", "G"]
 ## Empty columns after the last block / spike / portal before the finish line.
 const CUSTOM_END_GAP := 6
 

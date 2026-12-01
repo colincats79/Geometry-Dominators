@@ -7,6 +7,7 @@ const Skins := preload("res://scripts/skins.gd")
 const SpikeScene := preload("res://scenes/spike.tscn")
 const Portal := preload("res://scripts/portal.gd")
 const Orb := preload("res://scripts/orb.gd")
+const Pad := preload("res://scripts/pad.gd")
 const TILE := Levels.TILE
 const ShipLane := preload("res://scripts/ship_lane.gd")
 const SlopesScript := preload("res://scripts/slopes.gd")
@@ -122,19 +123,24 @@ func _build_level() -> void:
 					_add_spike(centre - Vector2(0, -TILE / 2.0).rotated(angle), angle)
 				"/", "\\", "7", "F":
 					_slopes.add(x, top_y, line[c])
-				"S", "C", "W":
+				"S", "C", "W", "U", "N":
 					# One gate per vertical stack of the same letter; start at its top.
 					if r == 0 or rows[r - 1][c] != line[c]:
 						var n := 1
 						while r + n < height and rows[r + n][c] == line[c]:
 							n += 1
-						_add_portal(Vector2(x + TILE / 2.0, top_y + n * TILE / 2.0), n * TILE,
-							Portal.mode_for_letter(line[c]))
+						_add_portal(Vector2(x + TILE / 2.0, top_y + n * TILE / 2.0), n * TILE, line[c])
 				"o", "b":
 					var orb := Orb.new()
 					orb.kind = line[c]
 					orb.position = Vector2(x + TILE / 2.0, top_y + TILE / 2.0)
-					portals.add_child(orb)  # orbs live with the portals
+					portals.add_child(orb)  # orbs and pads live with the portals
+				"j", "J", "g", "G":
+					var pad := Pad.new()
+					pad.kind = line[c]
+					pad.position = Pad.area_for(line[c], Vector2(x, top_y)).position
+					portals.add_child(pad)
+					player.pads.append(pad)
 			c += 1
 	_level_end_x = Levels.START_X + rows[0].length() * TILE
 	finish.position.x = _level_end_x
@@ -147,12 +153,15 @@ func _add_spike(base_center: Vector2, angle: float) -> void:
 	spikes.add_child(spike)
 
 
-func _add_portal(center: Vector2, height_px: float, to_mode: int) -> void:
+func _add_portal(center: Vector2, height_px: float, letter: String) -> void:
 	var portal := Portal.new()
 	portal.position = center
 	portal.height = height_px
-	portal.to_mode = to_mode
+	portal.to_mode = Portal.mode_for_letter(letter)
+	portal.sets_gravity = Portal.gravity_for_letter(letter)
 	portals.add_child(portal)
+	if portal.sets_gravity != 0:
+		player.gravity_portals.append(portal)
 
 
 func _update_camera() -> void:

@@ -44,6 +44,8 @@ func _initialize() -> void:
 			"seed": 73, "seconds": Levels.length_seconds(4) + 4.0, "drive": true},
 		{"file": "level_6.wav", "bpm": 158.0, "root": 62, "scale": MINOR, "prog": [0, 3, 4, 6],
 			"seed": 91, "seconds": Levels.length_seconds(5) + 4.0, "drive": true},
+		{"file": "level_7.wav", "bpm": 140.0, "root": 65, "scale": MAJOR, "prog": [0, 4, 5, 3],
+			"seed": 107, "seconds": Levels.length_seconds(6) + 4.0, "drive": true},
 	]
 	for song in songs:
 		var start := Time.get_ticks_msec()

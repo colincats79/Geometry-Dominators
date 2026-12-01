@@ -12,6 +12,7 @@ extends SceneTree
 
 const Levels := preload("res://scripts/levels.gd")
 const OrbScript := preload("res://scripts/orb.gd")
+const PadScript := preload("res://scripts/pad.gd")
 const DT := 1.0 / 60.0
 const HORIZON := 150  # frames to look ahead as the cube (2.5 s)
 const FLY_HORIZON := {1: 90, 2: 60}  # frames to look ahead as the ship / wave
@@ -40,9 +41,11 @@ var failures := 0
 var finish_x := 0.0
 var rect_cols := {}
 var tri_cols := {}
-var portal_list := []  # [Rect2, mode it gives]
+var portal_list := []  # [Rect2, mode it gives, gravity it sets (0 = mode portal)]
 var orb_list := []  # [center, kind]
 var orb_nodes := []
+var pad_list := []  # [Rect2, kind]; used pads are bits after the orbs' in the used mask
+var pad_nodes := []
 var slope_cols := {}  # slope tiles by column (from the level's Slopes node)
 var memo := {}
 var game: Node
@@ -82,9 +85,11 @@ func _physics_process(_delta: float) -> bool:
 		if not ok:
 			failures += 1
 		var orbs_used := orb_nodes.filter(func(o: Node) -> bool: return o.used).size()
-		print("Level %d %-12s %s  (x=%d, %.1fs%s)" % [level_index + 1, Levels.LEVELS[level_index].name,
+		var pads_used := pad_nodes.filter(func(o: Node) -> bool: return o.used).size()
+		print("Level %d %-12s %s  (x=%d, %.1fs%s%s)" % [level_index + 1, Levels.LEVELS[level_index].name,
 			"PASS" if ok else "FAIL: " + ("timeout" if timed_out else title), player.position.x, level_frame / 60.0,
-			", orbs used %d/%d" % [orbs_used, orb_nodes.size()] if orb_nodes.size() > 0 else ""])
+			", orbs used %d/%d" % [orbs_used, orb_nodes.size()] if orb_nodes.size() > 0 else "",
+			", pads used %d/%d" % [pads_used, pad_nodes.size()] if pad_nodes.size() > 0 else ""])
 		Input.action_release("jump")
 		main.queue_free()
 		main = null
@@ -105,6 +110,8 @@ func _collect_geometry() -> void:
 	portal_list.clear()
 	orb_list.clear()
 	orb_nodes.clear()
+	pad_list.clear()
+	pad_nodes.clear()
 	for r: Rect2 in main.get_node("Blocks").rects:
 		for c in range(floori(r.position.x / 64.0), floori((r.end.x - 0.01) / 64.0) + 1):
 			rect_cols.get_or_add(c, []).append(r)
@@ -121,9 +128,12 @@ func _collect_geometry() -> void:
 		if node.get_script() == OrbScript:
 			orb_list.append([node.position, node.kind])
 			orb_nodes.append(node)
+		elif node.get_script() == PadScript:
+			pad_list.append([Rect2(node.position, Vector2(PadScript.WIDTH, PadScript.HEIGHT)), node.kind])
+			pad_nodes.append(node)
 		else:
 			var size := Vector2(node.WIDTH, node.height)
-			portal_list.append([Rect2(node.position - size / 2.0, size), node.to_mode])
+			portal_list.append([Rect2(node.position - size / 2.0, size), node.to_mode, node.sets_gravity])
 	slope_cols = main.get_node("Slopes").cols
 	finish_x = main.get_node("Finish").position.x
 
@@ -145,6 +155,9 @@ func _drive() -> void:
 	for i in orb_nodes.size():
 		if orb_nodes[i].used:
 			mask |= 1 << i
+	for i in pad_nodes.size():
+		if pad_nodes[i].used:
+			mask |= 1 << (orb_nodes.size() + i)
 	var s := [player.position.x, player.position.y, player.velocity.y,
 		player.is_on_floor() or player._on_slope,
 		player.mode, Input.is_action_pressed("jump"), player.gravity_dir, mask, player._buffer_armed,
@@ -153,8 +166,6 @@ func _drive() -> void:
 		_drive_cube(s)
 	else:
 		_drive_flyer(s)
-
-
 ## Ship or wave: keep doing what we're doing if that still has a way through, else switch.
 func _drive_flyer(s: Array) -> void:
 	scheduled_frame = -1
@@ -416,17 +427,43 @@ func _step(s: Array, jump: bool) -> Array:
 			if not Geometry2D.intersect_polygons(box, tri).is_empty():
 				return []
 
-	# Portals switch the mode from the next frame on.
+	# Portals and pads take effect from the next frame on (as in the game, where their
+	# touch signals arrive before the player's next move).
 	var body := Rect2(x - half, y - half, half * 2.0, half * 2.0)
 	for p in portal_list:
-		if body.intersects(p[0]):
-			var new_mode: int = p[1]
-			if new_mode != mode:
-				if new_mode == P.MODE_SHIP:
-					vy *= 0.5
-				if new_mode != P.MODE_CUBE:
-					lane_top = P.lane_for_portal(p[0].get_center().y).x
-			mode = new_mode
+		if not body.intersects(p[0]):
+			continue
+		var grav: int = p[2]
+		if grav != 0:
+			# Gravity portal: does nothing if gravity already points that way.
+			if g != grav:
+				g = grav
+				if mode != P.MODE_WAVE:
+					vy = P.GRAVITY_PORTAL_PUSH * g
+				on_floor = false
+			continue
+		var new_mode: int = p[1]
+		if new_mode != mode:
+			if new_mode == P.MODE_SHIP:
+				vy *= 0.5
+			if new_mode != P.MODE_CUBE:
+				lane_top = P.lane_for_portal(p[0].get_center().y).x
+		mode = new_mode
+	for i in pad_list.size():
+		var bit := 1 << (orb_list.size() + i)
+		if mask & bit or not body.intersects(pad_list[i][0]):
+			continue
+		var kind: String = pad_list[i][1]
+		if PadScript.is_yellow_letter(kind):
+			if mode == P.MODE_WAVE:
+				continue  # the wave ignores yellow pads
+			vy = (-P.SHIP_ORB_BOOST if mode == P.MODE_SHIP else P.JUMP_VELOCITY * P.PAD_BOOST) * g
+		else:
+			g = -g
+			if mode != P.MODE_WAVE:
+				vy = (P.SHIP_BLUE_PUSH if mode == P.MODE_SHIP else P.BLUE_ORB_PUSH) * g
+		mask |= bit
+		on_floor = false  # just launched: no normal jump this frame
 	return [x, y, vy, on_floor, mode, jump, g, mask, armed, lane_top]
 
 

@@ -13,17 +13,22 @@ const Portal := preload("res://scripts/portal.gd")
 const Orb := preload("res://scripts/orb.gd")
 const PlayerScript := preload("res://scripts/player.gd")
 const SlopesScript := preload("res://scripts/slopes.gd")
-## The letter for each rotation (a quarter turn clockwise each), for tools that rotate.
+const Pad := preload("res://scripts/pad.gd")
+## The letter for each press of Rotate, for tools that rotate.
 const ROTATIONS := {
 	"^": ["^", ">", "v", "<"],  # spike: up, right, down, left
 	"/": ["/", "\\", "F", "7"],  # slope: going up, going down, and the upside-down two
+	"j": ["j", "J"],  # yellow pad: on the floor, on a ceiling
+	"g": ["g", "G"],  # blue pad: on the floor, on a ceiling
 }
+## How many tools go on the top row of the tool bar (the rest go on the second row).
+const TOP_ROW_TOOLS := 7
 const SPIKE_ANGLES := {"^": 0.0, ">": PI / 2.0, "v": PI, "<": -PI / 2.0}
 const TILE := 64.0
 const ROWS := 30  # rows you can build in, counted up from the ground
 const MAX_COLUMNS := 1000
 const SCROLL_SPEED := 900.0
-const CAMERA_GROUND_Y := -230.0  # lowest view: ground just above the tool bar
+const CAMERA_GROUND_Y := -200.0  # lowest view: ground just above the tool bar
 const CAMERA_TOP_Y := -ROWS * 64.0 + 290.0  # highest view: top row just under the top bar
 const MIN_CAMERA_X := 640.0  # left edge of the view at x = 0, so the start is visible
 const OUTLINE := Color(0.95, 0.95, 1)
@@ -34,11 +39,15 @@ const TOOLS := [
 	["#", "Block", "Solid block: land on top, don't hit the side"],
 	["^", "Spike", "Spike. Press R (or Rotate) to point it another way"],
 	["/", "Slope", "Slope: cube and ship can run up it, the wave crashes. R rotates it"],
+	["j", "Yellow pad", "Bounces you higher than a jump on touch (not the wave). R: floor / ceiling"],
+	["g", "Blue pad", "Flips gravity on touch. R: floor / ceiling"],
+	["o", "Yellow orb", "Tap jump while touching it to jump again (kicks the ship up)"],
+	["b", "Blue orb", "Tap jump while touching it to flip gravity. Give them a ceiling to land on!"],
 	["S", "Ship portal", "Turns you into the ship. Stack them for a taller portal"],
 	["W", "Wave portal", "Turns you into the wave: hold to go up at 45 degrees, let go to go down"],
 	["C", "Cube portal", "Turns you back into the cube. Stack them for a taller portal"],
-	["o", "Yellow orb", "Tap jump while touching it to jump again (kicks the ship up)"],
-	["b", "Blue orb", "Tap jump while touching it to flip gravity. Give them a ceiling to land on!"],
+	["U", "Flip portal", "Yellow: turns gravity upside down (any mode). Stack for a taller portal"],
+	["N", "Normal portal", "Blue: makes gravity normal again (any mode). Stack for a taller portal"],
 	["", "Eraser", "Removes whatever is in the square"],
 ]
 
@@ -117,16 +126,20 @@ func _build_ui() -> void:
 	ui.add_child(bottom)
 	var bottom_col := VBoxContainer.new()
 	bottom.add_child(bottom_col)
-	var tool_row := HBoxContainer.new()
-	tool_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	tool_row.add_theme_constant_override("separation", 8)
-	bottom_col.add_child(tool_row)
 	var group := ButtonGroup.new()
+	var tool_row: HBoxContainer
 	for i in TOOLS.size():
-		var b := _make_button("%d  %s" % [(i + 1) % 10, TOOLS[i][1]], _select_tool.bind(i))
+		if i == 0 or i == TOP_ROW_TOOLS:
+			tool_row = HBoxContainer.new()
+			tool_row.alignment = BoxContainer.ALIGNMENT_CENTER
+			tool_row.add_theme_constant_override("separation", 8)
+			bottom_col.add_child(tool_row)
+		# Keys 1-9 and 0 pick the first ten tools; show the key on those.
+		var label: String = TOOLS[i][1] if i >= 10 else "%d  %s" % [(i + 1) % 10, TOOLS[i][1]]
+		var b := _make_button(label, _select_tool.bind(i))
 		b.toggle_mode = true
 		b.button_group = group
-		b.custom_minimum_size.x = 112
+		b.custom_minimum_size = Vector2(118, 34)
 		b.add_theme_font_size_override("font_size", 14)
 		tool_row.add_child(b)
 		_tool_buttons.append(b)
@@ -171,7 +184,8 @@ func _rotate() -> void:
 func _tool_letter() -> String:
 	var letter: String = TOOLS[_tool][0]
 	if ROTATIONS.has(letter):
-		return ROTATIONS[letter][_rotation]
+		var turns: Array = ROTATIONS[letter]
+		return turns[_rotation % turns.size()]
 	return letter
 
 
@@ -447,9 +461,11 @@ func _draw_piece(cell: Vector2i, letter: String, alpha: float) -> void:
 				var dark := Color(color.darkened(0.6), alpha)
 				draw_colored_polygon(PackedVector2Array([c + Vector2(-6, -3), c + Vector2(0, -11), c + Vector2(6, -3)]), dark)
 				draw_colored_polygon(PackedVector2Array([c + Vector2(-6, 3), c + Vector2(0, 11), c + Vector2(6, 3)]), dark)
-		"S", "C", "W":
+		"j", "J", "g", "G":
+			Pad.draw_pad(self, letter, r.position, alpha)
+		"S", "C", "W", "U", "N":
 			# Each square is drawn as a slice of the gate, so stacked squares join up.
-			var color := Portal.color_for_mode(Portal.mode_for_letter(letter))
+			var color := Portal.color_for_letter(letter)
 			var above: bool = Game.custom_cells.get(cell + Vector2i(0, 1), "") == letter and alpha >= 1.0
 			var below: bool = Game.custom_cells.get(cell - Vector2i(0, 1), "") == letter and alpha >= 1.0
 			var cap_top := 0.0 if above else 14.0
